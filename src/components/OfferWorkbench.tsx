@@ -31,7 +31,13 @@ async function loadImageUrlAsDataUrl(url: string): Promise<{ dataUrl: string; mi
 }
 
 function renderHighlightedSegments(rawText: string, clauses: HighlightedClause[]) {
-  if (!rawText) return <span>No message text provided.</span>;
+  if (!rawText) {
+    return (
+      <span className="text-light-on-surface-variant italic">
+        Checked recruiter email, portal URL, or screenshot attachment (no message text entered).
+      </span>
+    );
+  }
   if (!clauses.length) return <span>{rawText}</span>;
 
   const sorted = [...clauses]
@@ -100,6 +106,7 @@ export function OfferWorkbench({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textAreaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     return () => {
@@ -126,8 +133,17 @@ export function OfferWorkbench({
       imageMimeType?: string | null;
     }) => {
       const trimmed = payload.text.trim();
-      if (trimmed.length < 5) {
-        setErrorMsg("Please paste at least 5 characters of the job offer or message.");
+      const trimmedEmail = payload.recruiterEmail.trim();
+      const trimmedUrl = payload.portalUrl.trim();
+      if (
+        trimmed.length < 3 &&
+        trimmedEmail.length < 3 &&
+        trimmedUrl.length < 4 &&
+        !payload.imageBase64
+      ) {
+        setErrorMsg(
+          "Enter offer text, a recruiter email, a portal URL, or attach a screenshot to run a custom check.",
+        );
         return;
       }
 
@@ -140,8 +156,8 @@ export function OfferWorkbench({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             text: trimmed,
-            recruiterEmail: payload.recruiterEmail.trim(),
-            portalUrl: payload.portalUrl.trim(),
+            recruiterEmail: trimmedEmail,
+            portalUrl: trimmedUrl,
             ...(payload.imageBase64 ? { imageBase64: payload.imageBase64 } : {}),
             ...(payload.imageMimeType ? { imageMimeType: payload.imageMimeType } : {}),
           }),
@@ -341,51 +357,80 @@ export function OfferWorkbench({
   const showDomainSignals = activeTab === "domain-signals" || activeTab === "all";
   const showRawJson = activeTab === "raw-json" || activeTab === "all";
 
+  const startBlankCustomCheck = () => {
+    setActivePresetId("custom");
+    setRecruiterEmail("");
+    setPortalUrl("");
+    setOfferText("");
+    setErrorMsg(null);
+    clearImage();
+    setTimeout(() => textAreaRef.current?.focus(), 0);
+  };
+
   return (
     <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-gutter-lg py-gutter-md flex flex-col gap-gutter-md">
-      {/* 1-Click Scenario Bar */}
-      <section
-        aria-label="1-Click Preset Scenarios"
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-sm"
-      >
-        {presets.map((preset) => {
-          const isActive = activePresetId === preset.id;
-          const isSafe = preset.expectedVerdict === "SAFE";
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => handleSelectPreset(preset)}
-              disabled={isLoading}
-              className={`text-left rounded-md px-3.5 py-2.5 flex flex-col gap-1 border transition-colors duration-150 ease-out cursor-pointer disabled:opacity-60 ${
-                isActive
-                  ? "bg-light-surface-container-low border-light-primary"
-                  : "bg-light-surface-container-lowest border-light-outline-variant hover:border-light-primary hover:bg-light-surface-container-low"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2 w-full">
-                <span
-                  className={`inline-flex items-center px-2 py-0.5 rounded-full font-label text-label-sm uppercase ${
-                    isSafe
-                      ? "bg-safe-container text-on-safe-container"
-                      : "bg-light-error-container text-light-on-error-container"
-                  }`}
-                >
-                  {preset.tag}
+      {/* 1-Click Scenario Bar + Custom Check Launcher */}
+      <section aria-label="Test Scenarios and Custom Check" className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">
+            1-Click Test Scenarios — or start a blank custom check
+          </span>
+          <button
+            type="button"
+            onClick={startBlankCustomCheck}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-label text-label-sm border transition-colors cursor-pointer ${
+              activePresetId === "custom"
+                ? "bg-light-primary text-light-on-primary border-light-primary"
+                : "bg-light-surface-container-lowest text-light-primary border-light-primary/40 hover:bg-light-surface-container-low"
+            }`}
+          >
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+              edit_square
+            </span>
+            <span>+ New Custom Check</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-sm">
+          {presets.map((preset) => {
+            const isActive = activePresetId === preset.id;
+            const isSafe = preset.expectedVerdict === "SAFE";
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => handleSelectPreset(preset)}
+                disabled={isLoading}
+                className={`text-left rounded-md px-3.5 py-2.5 flex flex-col gap-1 border transition-colors duration-150 ease-out cursor-pointer disabled:opacity-60 ${
+                  isActive
+                    ? "bg-light-surface-container-low border-light-primary"
+                    : "bg-light-surface-container-lowest border-light-outline-variant hover:border-light-primary hover:bg-light-surface-container-low"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 w-full">
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-full font-label text-label-sm uppercase ${
+                      isSafe
+                        ? "bg-safe-container text-on-safe-container"
+                        : "bg-light-error-container text-light-on-error-container"
+                    }`}
+                  >
+                    {preset.tag}
+                  </span>
+                  {isActive && (
+                    <span className="font-label text-label-sm text-light-primary">Active</span>
+                  )}
+                </div>
+                <span className="font-label text-label-lg text-light-on-surface">
+                  {preset.shortTitle}
                 </span>
-                {isActive && (
-                  <span className="font-label text-label-sm text-light-primary">Active</span>
-                )}
-              </div>
-              <span className="font-label text-label-lg text-light-on-surface">
-                {preset.shortTitle}
-              </span>
-              <span className="font-body text-body-sm text-light-on-surface-variant truncate w-full">
-                {preset.recruiterEmail}
-              </span>
-            </button>
-          );
-        })}
+                <span className="font-body text-body-sm text-light-on-surface-variant truncate w-full">
+                  {preset.recruiterEmail}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </section>
 
       {/* Two-Column Forensic Workbench */}
@@ -395,7 +440,7 @@ export function OfferWorkbench({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              setActivePresetId(null);
+              setActivePresetId("custom");
               runAnalysis({
                 text: offerText,
                 recruiterEmail,
@@ -409,29 +454,22 @@ export function OfferWorkbench({
             <header className="flex items-center justify-between gap-gutter-sm">
               <div>
                 <h2 className="font-title text-title-md text-light-on-surface">
-                  Check Your Own Offer
+                  Custom Offer &amp; Link Check
                 </h2>
                 <p className="font-body text-body-sm text-light-on-surface-variant">
-                  Paste any offer text, email, link, or screenshot
+                  Edit any field or paste your own text, email, link, or screenshot
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setActivePresetId(null);
-                  setRecruiterEmail("");
-                  setPortalUrl("");
-                  setOfferText("");
-                  setErrorMsg(null);
-                  clearImage();
-                }}
-                aria-label="Clear form inputs"
-                title="Clear form"
-                className="inline-flex items-center justify-center w-8 h-8 rounded bg-light-surface-container-lowest text-light-on-surface-variant border border-light-outline-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors cursor-pointer shrink-0"
+                onClick={startBlankCustomCheck}
+                aria-label="Clear form for custom check"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-light-surface-container-low text-light-primary border border-light-outline-variant hover:border-light-primary font-label text-label-sm transition-colors cursor-pointer shrink-0"
               >
-                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                   ink_eraser
                 </span>
+                <span>Clear</span>
               </button>
             </header>
 
@@ -485,10 +523,11 @@ export function OfferWorkbench({
                 Offer Letter or Chat Message
               </span>
               <textarea
+                ref={textAreaRef}
                 rows={5}
                 value={offerText}
                 onChange={(e) => setOfferText(e.target.value)}
-                placeholder="Paste the offer letter text, WhatsApp message, or Telegram task pitch..."
+                placeholder="Paste any custom offer letter text, WhatsApp message, or Telegram pitch (or check just an email/URL/screenshot)..."
                 className="w-full p-3 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface placeholder:text-light-outline font-body text-body-md focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
               />
             </label>

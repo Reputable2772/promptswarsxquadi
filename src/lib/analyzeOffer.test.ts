@@ -103,4 +103,20 @@ describe("OfferShield Forensic Engine", () => {
     expect(isUnsafeHostname("192.168.1.10")).toBe(true);
     expect(isUnsafeHostname("careers.tcs.com")).toBe(false);
   });
+
+  it("supports custom checks with only recruiter email and portal URL (no body text)", async () => {
+    const res = await analyzeOffer(
+      {
+        text: "",
+        recruiterEmail: "hr@amazon-hiring-portal.xyz",
+        portalUrl: "https://amazon-hiring-portal.xyz/apply",
+      },
+      { skipNetwork: true, skipAi: true },
+    );
+
+    expect(res.domainAudit.claimedBrand).toBe("Amazon");
+    expect(res.domainAudit.typosquatting.detected).toBe(true);
+    expect(res.domainAudit.suspiciousTld).toBe(true);
+    expect(res.verdict).toBe("CAUTION");
+  });
 });

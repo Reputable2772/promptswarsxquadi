@@ -71,7 +71,9 @@ export async function runGeminiFusion(params: {
     }),
     "",
     "Submitted Message / Offer Text:",
-    params.text.slice(0, 4000),
+    params.text.trim()
+      ? params.text.slice(0, 4000)
+      : "(No body text provided — rely on recruiter email, portal URL, DNS audit, and attached image.)",
     "",
     "Respond ONLY with JSON matching: { plainEnglishSummary, visualFindings, additionalRedFlags, additionalTrustSignals, contextualRiskDelta (-15..15) }.",
   ].join("\n");

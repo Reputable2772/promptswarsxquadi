@@ -2,13 +2,25 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { analyzeOffer } from "@/lib/analyzeOffer";
 
-const AnalyzeRequestSchema = z.object({
-  text: z.string().trim().min(5, "Offer or message text must be at least 5 characters.").max(15000),
-  recruiterEmail: z.string().trim().max(320).optional().default(""),
-  portalUrl: z.string().trim().max(2048).optional().default(""),
-  imageBase64: z.string().max(8_000_000).optional(),
-  imageMimeType: z.string().max(100).optional(),
-});
+const AnalyzeRequestSchema = z
+  .object({
+    text: z.string().trim().max(15000).optional().default(""),
+    recruiterEmail: z.string().trim().max(320).optional().default(""),
+    portalUrl: z.string().trim().max(2048).optional().default(""),
+    imageBase64: z.string().max(8_000_000).optional(),
+    imageMimeType: z.string().max(100).optional(),
+  })
+  .refine(
+    (data) =>
+      data.text.length >= 3 ||
+      data.recruiterEmail.length >= 3 ||
+      data.portalUrl.length >= 4 ||
+      Boolean(data.imageBase64?.trim()),
+    {
+      message: "Provide offer text, a recruiter email, a portal URL, or a screenshot image.",
+      path: ["text"],
+    },
+  );
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -22,7 +34,7 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json(
       {
-        error: "Validation failed",
+        error: "Provide offer text, a recruiter email, a portal URL, or a screenshot image.",
         details: parsed.error.flatten().fieldErrors,
       },
       { status: 400 },
