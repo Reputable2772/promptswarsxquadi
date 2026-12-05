@@ -83,6 +83,7 @@ export interface AnalyzeResponse {
   verdict: VerdictLevel;
   verdictHeadline: string;
   plainEnglishSummary: string;
+  extractedText?: string;
   engineMode: "hybrid_gemini_and_dns" | "deterministic_fallback";
   pipelineSteps: PipelineStep[];
   domainAudit: DomainAuditResult;

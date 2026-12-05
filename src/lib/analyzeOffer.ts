@@ -8,11 +8,12 @@ export async function analyzeOffer(
   options?: { skipNetwork?: boolean; skipAi?: boolean },
 ): Promise<AnalyzeResponse> {
   const pipelineSteps: PipelineStep[] = [];
+  const rawText = input.text.trim();
 
   // Stage 1 + 2: Live DNS/MX + Brand Matrix & Typosquatting
   const dnsStart = Date.now();
-  const domainAudit = await runDomainForensics(
-    input.text,
+  let domainAudit = await runDomainForensics(
+    rawText,
     input.recruiterEmail,
     input.portalUrl,
     { skipNetwork: options?.skipNetwork },
@@ -35,7 +36,7 @@ export async function analyzeOffer(
 
   // Stage 3: 5-Hook Manipulation & Clause Profiler
   const manipStart = Date.now();
-  const manipulation = runManipulationAnalysis(input.text, domainAudit);
+  let manipulation = runManipulationAnalysis(rawText, domainAudit);
   const manipDuration = Date.now() - manipStart;
 
   pipelineSteps.push({
@@ -50,7 +51,7 @@ export async function analyzeOffer(
   const gemini = options?.skipAi
     ? { usedGemini: false, modelUsed: null, data: null }
     : await runGeminiFusion({
-        text: input.text,
+        text: rawText,
         imageBase64: input.imageBase64,
         imageMimeType: input.imageMimeType,
         domainAudit,
@@ -65,6 +66,25 @@ export async function analyzeOffer(
     durationMs: Math.max(1, aiDuration),
   });
 
+  // If user uploaded an image with little/no body text and Gemini transcribed it,
+  // re-run deterministic domain & 5-hook forensics on the extracted OCR text!
+  let effectiveText = rawText;
+  if (
+    gemini.usedGemini &&
+    gemini.data?.extractedOfferText &&
+    rawText.length < 20 &&
+    gemini.data.extractedOfferText.trim().length >= 15
+  ) {
+    effectiveText = gemini.data.extractedOfferText.trim();
+    domainAudit = await runDomainForensics(
+      effectiveText,
+      input.recruiterEmail,
+      input.portalUrl,
+      { skipNetwork: options?.skipNetwork },
+    );
+    manipulation = runManipulationAnalysis(effectiveText, domainAudit);
+  }
+
   let riskScore = manipulation.riskScore;
   let plainEnglishSummary = manipulation.plainEnglishSummary;
   const visualFindings: string[] = [];
@@ -72,10 +92,17 @@ export async function analyzeOffer(
   const trustSignals = [...manipulation.trustSignals];
 
   if (gemini.usedGemini && gemini.data) {
-    riskScore = Math.max(
-      4,
-      Math.min(99, riskScore + gemini.data.contextualRiskDelta),
-    );
+    if (
+      typeof gemini.data.imageRiskScore === "number" &&
+      (rawText.length < 20 || gemini.data.imageRiskScore > riskScore)
+    ) {
+      riskScore = Math.max(riskScore, gemini.data.imageRiskScore);
+    } else {
+      riskScore = Math.max(
+        4,
+        Math.min(99, riskScore + gemini.data.contextualRiskDelta),
+      );
+    }
     plainEnglishSummary = gemini.data.plainEnglishSummary;
     visualFindings.push(...gemini.data.visualFindings);
     for (const flag of gemini.data.additionalRedFlags) {
@@ -86,18 +113,24 @@ export async function analyzeOffer(
     }
   } else if (input.imageBase64) {
     visualFindings.push(
-      "Attachment received. Configure GEMINI_API_KEY for pixel-level offer-letter stamp, logo, and embedded UPI QR inspection; deterministic text & domain forensics completed.",
+      "Attachment received. Gemini Vision was unavailable or skipped; deterministic text & domain forensics completed.",
     );
   }
 
   const verdict =
     riskScore >= 65 ? "DANGER" : riskScore >= 32 ? "CAUTION" : "SAFE";
 
+  const verdictHeadline =
+    verdict === "DANGER" && manipulation.verdict !== "DANGER"
+      ? "DO NOT PAY · VISUAL SCAM SIGNALS DETECTED"
+      : manipulation.verdictHeadline;
+
   return {
     riskScore,
     verdict,
-    verdictHeadline: manipulation.verdictHeadline,
+    verdictHeadline,
     plainEnglishSummary,
+    ...(effectiveText !== rawText ? { extractedText: effectiveText } : {}),
     engineMode: gemini.usedGemini ? "hybrid_gemini_and_dns" : "deterministic_fallback",
     pipelineSteps,
     domainAudit,

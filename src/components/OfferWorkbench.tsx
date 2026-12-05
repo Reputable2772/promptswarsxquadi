@@ -162,12 +162,12 @@ export function OfferWorkbench({
             ...(payload.imageMimeType ? { imageMimeType: payload.imageMimeType } : {}),
           }),
         });
-        const data = await res.json();
+        const data = (await res.json()) as AnalyzeResponse & { error?: string };
         if (!res.ok) {
           throw new Error(data.error || "Analysis failed");
         }
-        setAnalyzedText(trimmed);
-        setAnalysis(data as AnalyzeResponse);
+        setAnalyzedText(data.extractedText || trimmed);
+        setAnalysis(data);
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : "Could not reach /api/analyze.");
       } finally {
@@ -224,16 +224,52 @@ export function OfferWorkbench({
     }
   };
 
-  const handleFileSelected = (file: File | undefined) => {
+  const handleFileSelected = async (file: File | undefined) => {
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setImageBase64(String(reader.result));
-      setImageMimeType(file.type || "image/png");
+    if (!file.type.startsWith("image/")) {
+      setErrorMsg("Please select a .png, .jpg, or .webp image file.");
+      return;
+    }
+    setErrorMsg(null);
+
+    try {
+      const rawDataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("Could not read file"));
+        reader.readAsDataURL(file);
+      });
+
+      // Keep payload safely under Vercel's 4.5 MB serverless limit for large phone screenshots
+      if (file.size > 1_200_000) {
+        const compressed = await new Promise<string>((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1400;
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext("2d");
+            if (!ctx) return reject(new Error("Canvas unavailable"));
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", 0.85));
+          };
+          img.onerror = () => reject(new Error("Image decode failed"));
+          img.src = rawDataUrl;
+        });
+        setImageBase64(compressed);
+        setImageMimeType("image/jpeg");
+      } else {
+        setImageBase64(rawDataUrl);
+        setImageMimeType(file.type || "image/png");
+      }
+
       setImageName(file.name);
       setUploadStatus(`Attached: ${file.name}`);
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      setErrorMsg("Could not read that image. Please try a .png or .jpg screenshot.");
+    }
   };
 
   const handleSpeakVerdict = () => {
@@ -356,6 +392,13 @@ export function OfferWorkbench({
   const showMessageHooks = activeTab === "message-hooks" || activeTab === "all";
   const showDomainSignals = activeTab === "domain-signals" || activeTab === "all";
   const showRawJson = activeTab === "raw-json" || activeTab === "all";
+
+  const threatClauses = analysis.highlightedClauses.filter(
+    (c) => c.hookId !== "verified_signal",
+  );
+  const verifiedClauses = analysis.highlightedClauses.filter(
+    (c) => c.hookId === "verified_signal",
+  );
 
   const startBlankCustomCheck = () => {
     setActivePresetId("custom");
@@ -538,13 +581,22 @@ export function OfferWorkbench({
                 <span className="font-label text-label-md text-light-on-surface">
                   Offer Letter / Chat Screenshot (optional)
                 </span>
-                <button
-                  type="button"
-                  onClick={handleLoadSampleImage}
-                  className="font-label text-label-sm text-light-primary hover:underline cursor-pointer shrink-0 whitespace-nowrap"
-                >
-                  Load Sample Image
-                </button>
+                <div className="flex items-center gap-3 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="font-label text-label-sm text-light-primary hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    Browse Image
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLoadSampleImage}
+                    className="font-label text-label-sm text-light-on-surface-variant hover:text-light-primary hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    Load Sample
+                  </button>
+                </div>
               </div>
 
               <div
@@ -780,7 +832,11 @@ export function OfferWorkbench({
                 <button
                   type="button"
                   onClick={() => handleCopy("1930", analysis.actionKit.cybercrimeReportSummary)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-error text-light-on-error font-label text-label-md hover:opacity-90 transition-opacity cursor-pointer"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-label text-label-md transition-opacity cursor-pointer ${
+                    analysis.verdict === "SAFE"
+                      ? "bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low"
+                      : "bg-light-error text-light-on-error hover:opacity-90"
+                  }`}
                 >
                   <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                     report
@@ -802,7 +858,7 @@ export function OfferWorkbench({
                 {(
                   [
                     ["all", "All Proof"],
-                    ["message-hooks", "Flagged Lines & Tricks"],
+                    ["message-hooks", "Highlighted Lines & Tricks"],
                     ["domain-signals", "Website & Email Check"],
                     ["raw-json", "Technical Data (JSON)"],
                   ] as const
@@ -829,13 +885,16 @@ export function OfferWorkbench({
 
               <span
                 className={`inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-sm tabular-nums shrink-0 whitespace-nowrap ${
-                  analysis.highlightedClauses.length === 0
+                  threatClauses.length === 0
                     ? "bg-safe-container text-on-safe-container"
                     : "bg-light-error-container text-light-on-error-container"
                 }`}
               >
-                {analysis.highlightedClauses.length}{" "}
-                {analysis.highlightedClauses.length === 1 ? "Line Flagged" : "Lines Flagged"}
+                {threatClauses.length > 0
+                  ? `${threatClauses.length} ${threatClauses.length === 1 ? "Threat Flagged" : "Threats Flagged"}`
+                  : verifiedClauses.length > 0
+                    ? `${verifiedClauses.length} Verified ${verifiedClauses.length === 1 ? "Signal" : "Signals"}`
+                    : "0 Threats Flagged"}
               </span>
             </div>
 
@@ -889,7 +948,9 @@ export function OfferWorkbench({
 
                 <div className="flex flex-col gap-gutter-sm">
                   <h3 className="font-title text-title-md text-light-on-surface">
-                    Suspicious Lines in Your Message
+                    {threatClauses.length > 0
+                      ? "Suspicious Lines in Your Message"
+                      : "Verified Signals in Your Message"}
                   </h3>
                   <div className="p-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface leading-relaxed whitespace-pre-wrap">
                     {renderHighlightedSegments(analyzedText, analysis.highlightedClauses)}

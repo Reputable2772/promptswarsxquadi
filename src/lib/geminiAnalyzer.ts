@@ -17,6 +17,19 @@ const stringArrayCoerced = z.preprocess((val) => {
 
 const GeminiOutputSchema = z.object({
   plainEnglishSummary: z.string().min(10).transform((s) => s.slice(0, 600)),
+  extractedOfferText: z
+    .string()
+    .transform((s) => s.slice(0, 6000))
+    .optional()
+    .default(""),
+  imageRiskScore: z.preprocess(
+    (val) => (val === null || val === undefined ? null : Number(val)),
+    z
+      .number()
+      .transform((n) => Math.max(0, Math.min(100, Math.round(n))))
+      .nullable()
+      .default(null),
+  ),
   visualFindings: stringArrayCoerced.default([]),
   additionalRedFlags: stringArrayCoerced.default([]),
   additionalTrustSignals: stringArrayCoerced.default([]),
@@ -52,10 +65,14 @@ export async function runGeminiFusion(params: {
 
   const ai = new GoogleGenAI({ apiKey });
 
+  const hasImage = Boolean(params.imageBase64?.trim());
   const prompt = [
-    "You are OfferShield, an Indian job, internship, and task-scam forensic analyst.",
+    "You are OfferShield / OfferXRay, an Indian job, internship, and task-scam forensic analyst.",
     "You are given DETERMINISTIC forensic evidence already collected from DNS/MX lookups, brand impersonation checks, and 5-hook manipulation scanning.",
-    "Your job is to synthesize a concise, calm, plain-English 2-sentence summary for a stressed student or job seeker, inspect any attached offer-letter/chat image for visual forgery clues (missing CIN, fake government stamps, mismatched email/logo, embedded UPI fee QR codes), and provide up to 3 extra non-redundant red flags or trust signals.",
+    hasImage
+      ? "An offer letter or chat screenshot image is ATTACHED. Carefully transcribe its key visible text (including any emails, URLs, UPI amounts, QR labels, or deadlines) into extractedOfferText, inspect it for visual forgery clues (missing CIN/office address, fake government/ministry stamps, stretched logos, embedded UPI payment QR codes), and provide imageRiskScore (0-100)."
+      : "No image is attached; leave extractedOfferText empty and imageRiskScore null.",
+    "Synthesize a concise, calm, plain-English 2-sentence summary for a stressed student or job seeker, plus up to 3 extra non-redundant red flags or trust signals.",
     "CRITICAL RULE: Never contradict deterministic findings (if an upfront fee, free consumer HR email impersonating a brand, .apk sideload, or typosquatted domain was found, treat it as high risk).",
     "",
     "Deterministic Domain Audit:",
@@ -109,6 +126,8 @@ export async function runGeminiFusion(params: {
             type: Type.OBJECT,
             properties: {
               plainEnglishSummary: { type: Type.STRING },
+              extractedOfferText: { type: Type.STRING },
+              imageRiskScore: { type: Type.INTEGER, nullable: true },
               visualFindings: { type: Type.ARRAY, items: { type: Type.STRING } },
               additionalRedFlags: { type: Type.ARRAY, items: { type: Type.STRING } },
               additionalTrustSignals: { type: Type.ARRAY, items: { type: Type.STRING } },
@@ -116,6 +135,7 @@ export async function runGeminiFusion(params: {
             },
             required: [
               "plainEnglishSummary",
+              "extractedOfferText",
               "visualFindings",
               "additionalRedFlags",
               "additionalTrustSignals",
