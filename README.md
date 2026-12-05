@@ -75,15 +75,19 @@ nix develop --command bash -c 'npm install && npx tsc --noEmit && npm test && np
 nix develop --command npx next start -p 3000
 ```
 
+## Security, Accessibility & Quality Highlights
+
+- **Security (`next.config.ts`, `src/lib/domainForensics.ts`, `src/app/api/analyze/route.ts`):**
+  - HTTP hardening headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`, `poweredByHeader: false`).
+  - Manual HTTP redirect loop in live URL inspection (`safeInspectPage`) validating every hop against SSRF targets (`localhost`, `.local`, `.internal`, RFC1918 IPv4, CGNAT `100.64.0.0/10`, link-local/ULA IPv6, IPv4-mapped `::ffff:*`), bounded 32 KB HTML chunk streaming, strict MIME allowlist (`PNG`/`JPEG`/`WebP`), and sanitized outbound anchor URLs (`safeExternalHttpUrl`).
+- **Accessibility:** Skip-to-main-content navigation, semantic landmarks, `aria-live="polite"` scan announcements, keyboard-navigable `tablist`/`tabpanel` controls (`ArrowLeft`/`ArrowRight`), `role="progressbar"` meters with `aria-valuenow`, and high-contrast focus rings.
+- **Modular Architecture:** Separated domain forensics, UPI/QR dissector, Gemini fusion, report formatter (`src/lib/reportFormatter.ts`), and focused React components (`ScenarioSelector`, `OfferIntakeForm`, `PipelineTelemetryCard`, `VerdictSummaryCard`, `ForensicDossierTabs`).
+
 ## Verification
 
-- Typecheck (`npx tsc --noEmit`) and production build (`npm run build`) verified cleanly inside `nix develop`.
-- Automated Vitest suite (`src/lib/analyzeOffer.test.ts`): **9/9 tests passing** (`skipNetwork: true, skipAi: true`), covering:
-  - Fake TCS deposit scam + `upi://pay` (`text_uri`) decoding
-  - Telegram prepaid task trap + shortener + UPI VPA (`vpa_mention`) decoding
-  - Fake Infosys `.apk` + KYC + lookalike domain + scannable QR (`qr_image`) decoding
-  - Legitimate TCS campus offer zero-false-positive control
-  - Levenshtein/homoglyph lookalike detection & SSRF private-hostname blocking
-  - Metadata-only checks (email + URL without body text)
-  - Natural-language hiring fee phrasing & written-out lottery/deposit scams
-  - Standalone `upi://pay` QR & URI parsing into structured `upiAudit`
+- `npx tsc --noEmit` and `npm run build` (includes Next ESLint) pass cleanly inside `nix develop`.
+- Automated Vitest suite (**4 suites, 20/20 tests passing**):
+  - `src/lib/analyzeOffer.test.ts` (9 tests): TCS `upi://pay`, Telegram VPA + shortener, Infosys QR + `.apk` + KYC, SAFE campus control, Levenshtein/homoglyphs, IPv6/CGNAT SSRF guards, metadata-only checks, natural fee phrasing, written-out lottery scams.
+  - `src/lib/upiForensics.test.ts` (4 tests): UPI URI parsing, `qr_image > text_uri > vpa_mention` priority, clean-email non-interference, malformed URI safety.
+  - `src/lib/reportFormatter.test.ts` (2 tests): `javascript:`/`data:` URL sanitization and complete `.txt` dossier generation.
+  - `src/app/api/analyze/route.test.ts` (5 tests): malformed JSON `400`, empty input `400`, dangerous `javascript:` URL `400`, unsafe `image/svg+xml` MIME `400`, valid `200` analysis.

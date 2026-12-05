@@ -165,31 +165,41 @@ async function checkDomainResolves(host: string): Promise<boolean | null> {
   }
 }
 
-function isPrivateOrReservedIp(ip: string): boolean {
+export function isPrivateOrReservedIp(ip: string): boolean {
+  const lower = ip.toLowerCase();
   if (net.isIPv4(ip)) {
     const parts = ip.split(".").map(Number);
     if (parts[0] === 10) return true;
     if (parts[0] === 127) return true;
     if (parts[0] === 0) return true;
+    if (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) return true;
     if (parts[0] === 169 && parts[1] === 254) return true;
     if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
     if (parts[0] === 192 && parts[1] === 168) return true;
+    if (parts[0] >= 224) return true;
     return false;
   }
   if (net.isIPv6(ip)) {
-    const lower = ip.toLowerCase();
+    // Handle IPv4-mapped IPv6 addresses like ::ffff:127.0.0.1
+    if (lower.startsWith("::ffff:")) {
+      const mappedV4 = lower.slice(7);
+      if (net.isIPv4(mappedV4)) return isPrivateOrReservedIp(mappedV4);
+    }
     return (
       lower === "::1" ||
+      lower === "::" ||
+      lower === "0:0:0:0:0:0:0:1" ||
       lower.startsWith("fe80:") ||
       lower.startsWith("fc") ||
-      lower.startsWith("fd")
+      lower.startsWith("fd") ||
+      lower.startsWith("ff")
     );
   }
   return true;
 }
 
 export function isUnsafeHostname(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
+  const lower = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (
     lower === "localhost" ||
     lower.endsWith(".local") ||
@@ -201,118 +211,217 @@ export function isUnsafeHostname(hostname: string): boolean {
   return false;
 }
 
-async function safeInspectPage(rawUrl: string): Promise<LivePageFetchResult> {
+const MAX_REDIRECTS = 3;
+const MAX_HTML_BYTES = 32_768;
+
+async function readHtmlChunkBounded(res: Response): Promise<string> {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let totalBytes = 0;
+  let result = "";
+  try {
+    while (totalBytes < MAX_HTML_BYTES) {
+      const { value, done } = await reader.read();
+      if (done || !value) break;
+      totalBytes += value.byteLength;
+      result += decoder.decode(value, { stream: true });
+      if (/<\/title>/i.test(result)) break;
+    }
+    await reader.cancel().catch(() => {});
+  } catch {
+    // Ignore stream cancellation errors after partial title read
+  }
+  return result.slice(0, MAX_HTML_BYTES);
+}
+
+async function validatePublicHttpTarget(
+  rawUrl: string,
+): Promise<{ ok: true; url: URL } | { ok: false; result: LivePageFetchResult }> {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
   } catch {
     return {
-      fetched: false,
-      finalUrl: null,
-      statusCode: null,
-      pageTitle: null,
-      redirectedToDifferentHost: false,
-      note: "Malformed URL syntax",
+      ok: false,
+      result: {
+        fetched: false,
+        finalUrl: null,
+        statusCode: null,
+        pageTitle: null,
+        redirectedToDifferentHost: false,
+        note: "Malformed URL syntax",
+      },
     };
   }
 
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     return {
-      fetched: false,
-      finalUrl: null,
-      statusCode: null,
-      pageTitle: null,
-      redirectedToDifferentHost: false,
-      note: `Blocked non-HTTP protocol (${parsed.protocol})`,
+      ok: false,
+      result: {
+        fetched: false,
+        finalUrl: null,
+        statusCode: null,
+        pageTitle: null,
+        redirectedToDifferentHost: false,
+        note: `Blocked non-HTTP protocol (${parsed.protocol})`,
+      },
     };
   }
 
   if (isUnsafeHostname(parsed.hostname)) {
     return {
-      fetched: false,
-      finalUrl: null,
-      statusCode: null,
-      pageTitle: null,
-      redirectedToDifferentHost: false,
-      note: "Blocked private/local hostname (SSRF protection)",
+      ok: false,
+      result: {
+        fetched: false,
+        finalUrl: null,
+        statusCode: null,
+        pageTitle: null,
+        redirectedToDifferentHost: false,
+        note: "Blocked private/local hostname (SSRF protection)",
+      },
     };
   }
 
   if (rawUrl.toLowerCase().includes(".apk")) {
     return {
-      fetched: false,
-      finalUrl: rawUrl,
-      statusCode: null,
-      pageTitle: null,
-      redirectedToDifferentHost: false,
-      note: "Skipped fetch: direct Android .apk binary URL flagged",
+      ok: false,
+      result: {
+        fetched: false,
+        finalUrl: rawUrl,
+        statusCode: null,
+        pageTitle: null,
+        redirectedToDifferentHost: false,
+        note: "Skipped fetch: direct Android .apk binary URL flagged",
+      },
     };
   }
 
-  // Verify resolved IP isn't private before connecting
   try {
     const addrs = await withTimeout(dns.lookup(parsed.hostname, { all: true }), DNS_TIMEOUT_MS, []);
     if (!addrs.length) {
       return {
-        fetched: false,
-        finalUrl: null,
-        statusCode: null,
-        pageTitle: null,
-        redirectedToDifferentHost: false,
-        note: "Domain did not resolve in DNS",
+        ok: false,
+        result: {
+          fetched: false,
+          finalUrl: null,
+          statusCode: null,
+          pageTitle: null,
+          redirectedToDifferentHost: false,
+          note: "Domain did not resolve in DNS",
+        },
       };
     }
     if (addrs.some((a) => isPrivateOrReservedIp(a.address))) {
       return {
+        ok: false,
+        result: {
+          fetched: false,
+          finalUrl: null,
+          statusCode: null,
+          pageTitle: null,
+          redirectedToDifferentHost: false,
+          note: "Blocked private IP target",
+        },
+      };
+    }
+  } catch {
+    return {
+      ok: false,
+      result: {
         fetched: false,
         finalUrl: null,
         statusCode: null,
         pageTitle: null,
         redirectedToDifferentHost: false,
-        note: "Blocked private IP target",
+        note: "DNS lookup failed",
+      },
+    };
+  }
+
+  return { ok: true, url: parsed };
+}
+
+async function safeInspectPage(rawUrl: string): Promise<LivePageFetchResult> {
+  const initialValidation = await validatePublicHttpTarget(rawUrl);
+  if (!initialValidation.ok) return initialValidation.result;
+
+  const initialHost = initialValidation.url.hostname.toLowerCase();
+  let currentUrl = initialValidation.url.toString();
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+
+  try {
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      const res = await fetch(currentUrl, {
+        method: "GET",
+        redirect: "manual",
+        signal: controller.signal,
+        headers: { "User-Agent": "OfferShield-ForensicBot/1.0" },
+      });
+
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get("location");
+        await res.body?.cancel().catch(() => {});
+        if (!location || hop === MAX_REDIRECTS) {
+          clearTimeout(timer);
+          return {
+            fetched: true,
+            finalUrl: currentUrl,
+            statusCode: res.status,
+            pageTitle: null,
+            redirectedToDifferentHost: new URL(currentUrl).hostname.toLowerCase() !== initialHost,
+            note: `HTTP ${res.status} (redirect limit reached)`,
+          };
+        }
+
+        const nextTarget = new URL(location, currentUrl).toString();
+        const hopCheck = await validatePublicHttpTarget(nextTarget);
+        if (!hopCheck.ok) {
+          clearTimeout(timer);
+          return {
+            ...hopCheck.result,
+            redirectedToDifferentHost: true,
+            note: `Blocked unsafe redirect target: ${hopCheck.result.note}`,
+          };
+        }
+        currentUrl = hopCheck.url.toString();
+        continue;
+      }
+
+      clearTimeout(timer);
+      const finalHost = new URL(currentUrl).hostname.toLowerCase();
+      const redirected = finalHost !== initialHost;
+      const contentType = res.headers.get("content-type") ?? "";
+
+      let title: string | null = null;
+      if (contentType.includes("text/html")) {
+        const html = await readHtmlChunkBounded(res);
+        const match = html.match(/<title[^>]*>([^<]{1,120})<\/title>/i);
+        if (match) title = match[1].trim().replace(/\s+/g, " ");
+      } else {
+        await res.body?.cancel().catch(() => {});
+      }
+
+      return {
+        fetched: true,
+        finalUrl: currentUrl,
+        statusCode: res.status,
+        pageTitle: title,
+        redirectedToDifferentHost: redirected,
+        note: `HTTP ${res.status}${redirected ? ` (redirected to ${finalHost})` : ""}`,
       };
     }
-  } catch {
+
+    clearTimeout(timer);
     return {
       fetched: false,
       finalUrl: null,
       statusCode: null,
       pageTitle: null,
       redirectedToDifferentHost: false,
-      note: "DNS lookup failed",
-    };
-  }
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-
-  try {
-    const res = await fetch(rawUrl, {
-      method: "GET",
-      redirect: "follow",
-      signal: controller.signal,
-      headers: { "User-Agent": "OfferShield-ForensicBot/1.0" },
-    });
-    clearTimeout(timer);
-
-    const finalHost = res.url ? new URL(res.url).hostname : parsed.hostname;
-    const redirected = finalHost.toLowerCase() !== parsed.hostname.toLowerCase();
-    const contentType = res.headers.get("content-type") ?? "";
-
-    let title: string | null = null;
-    if (contentType.includes("text/html")) {
-      const text = (await res.text()).slice(0, 32768);
-      const match = text.match(/<title[^>]*>([^<]{1,120})<\/title>/i);
-      if (match) title = match[1].trim().replace(/\s+/g, " ");
-    }
-
-    return {
-      fetched: true,
-      finalUrl: res.url || rawUrl,
-      statusCode: res.status,
-      pageTitle: title,
-      redirectedToDifferentHost: redirected,
-      note: `HTTP ${res.status}${redirected ? ` (redirected to ${finalHost})` : ""}`,
+      note: "Too many redirects",
     };
   } catch {
     clearTimeout(timer);

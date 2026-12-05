@@ -7,11 +7,17 @@ interface AppHeaderProps {
 export function AppHeader({ active }: AppHeaderProps) {
   const linkClass = (isActive: boolean) =>
     isActive
-      ? "px-3 py-1.5 rounded bg-light-surface-container-lowest text-light-primary font-label text-label-md shadow-sm whitespace-nowrap"
-      : "px-3 py-1.5 rounded text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md whitespace-nowrap transition-colors duration-150 ease-out";
+      ? "px-3 py-1.5 rounded bg-light-surface-container-lowest text-light-primary font-label text-label-md shadow-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+      : "px-3 py-1.5 rounded text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md whitespace-nowrap transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary";
 
   return (
     <header className="bg-light-surface-container-lowest border-b border-light-outline-variant">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2 focus:rounded focus:bg-light-primary focus:text-light-on-primary focus:font-label focus:text-label-md"
+      >
+        Skip to main content
+      </a>
       <div className="max-w-[1360px] mx-auto px-4 sm:px-gutter-lg py-3 flex flex-wrap items-center justify-between gap-gutter-md">
         <div className="flex items-center gap-gutter-lg flex-wrap">
           <Link href="/" className="flex items-center gap-gutter-sm group">

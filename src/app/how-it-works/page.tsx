@@ -6,7 +6,11 @@ export default function HowItWorksPage() {
     <>
       <AppHeader active="how-it-works" />
 
-      <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-gutter-lg py-gutter-lg flex flex-col gap-gutter-lg">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-gutter-lg py-gutter-lg flex flex-col gap-gutter-lg focus:outline-none"
+      >
         <section className="flex flex-wrap items-end justify-between gap-gutter-md">
           <div className="max-w-prose">
             <h2 className="font-headline text-headline-lg text-light-on-surface">

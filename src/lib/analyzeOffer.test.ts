@@ -3,6 +3,7 @@ import { analyzeOffer } from "./analyzeOffer";
 import {
   detectClaimedBrand,
   evaluateTyposquatting,
+  isPrivateOrReservedIp,
   isUnsafeHostname,
   levenshteinDistance,
 } from "./domainForensics";
@@ -115,6 +116,10 @@ describe("OfferShield Forensic Engine", () => {
     expect(isUnsafeHostname("127.0.0.1")).toBe(true);
     expect(isUnsafeHostname("169.254.169.254")).toBe(true);
     expect(isUnsafeHostname("192.168.1.10")).toBe(true);
+    expect(isUnsafeHostname("[::1]")).toBe(true);
+    expect(isPrivateOrReservedIp("::ffff:127.0.0.1")).toBe(true);
+    expect(isPrivateOrReservedIp("100.64.0.1")).toBe(true);
+    expect(isPrivateOrReservedIp("8.8.8.8")).toBe(false);
     expect(isUnsafeHostname("careers.tcs.com")).toBe(false);
   });
 

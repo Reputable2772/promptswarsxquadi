@@ -54,7 +54,11 @@ export default function RecoveryPage() {
     <>
       <AppHeader active="recovery" />
 
-      <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-gutter-lg py-gutter-lg flex flex-col gap-gutter-lg">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-gutter-lg py-gutter-lg flex flex-col gap-gutter-lg focus:outline-none"
+      >
         {/* Golden Hour Emergency Banner */}
         <section className="bg-light-error-container border border-light-error rounded-md p-gutter-lg flex flex-wrap items-center justify-between gap-gutter-md">
           <div className="max-w-prose flex flex-col gap-1">
