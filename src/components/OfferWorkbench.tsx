@@ -98,7 +98,7 @@ export function OfferWorkbench({
     "Drop .png, .jpg, or .webp here, or click to browse",
   );
 
-  const [analysis, setAnalysis] = useState<AnalyzeResponse>(initialAnalysis);
+  const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(initialAnalysis);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<DossierTab>("all");
@@ -148,6 +148,12 @@ export function OfferWorkbench({
       }
 
       setErrorMsg(null);
+      setIsSpeaking(false);
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+      setAnalysis(null);
+      setAnalyzedText("");
       setIsLoading(true);
 
       try {
@@ -273,7 +279,7 @@ export function OfferWorkbench({
   };
 
   const handleSpeakVerdict = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (!analysis || typeof window === "undefined" || !("speechSynthesis" in window)) return;
     const synth = window.speechSynthesis;
     if (synth.speaking) {
       synth.cancel();
@@ -297,10 +303,19 @@ export function OfferWorkbench({
     setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1600);
   };
 
-  const totalMs = analysis.pipelineSteps.reduce((acc, s) => acc + s.durationMs, 0);
+  const pipelineSteps =
+    analysis?.pipelineSteps ??
+    [
+      { step: "dns_mx", label: "DNS, MX & Safe Page Check", status: "skipped", durationMs: 0 },
+      { step: "brand_matrix", label: "Brand & Typosquatting Matrix", status: "skipped", durationMs: 0 },
+      { step: "manipulation_hooks", label: "5-Hook Manipulation Scan", status: "skipped", durationMs: 0 },
+      { step: "ai_multimodal", label: "AI Double-Check", status: "skipped", durationMs: 0 },
+    ];
+
+  const totalMs = pipelineSteps.reduce((acc, s) => acc + s.durationMs, 0);
 
   const verdictStyles =
-    analysis.verdict === "SAFE"
+    analysis?.verdict === "SAFE"
       ? {
           banner: "bg-safe-container border-safe",
           pill: "bg-safe text-on-safe",
@@ -308,7 +323,7 @@ export function OfferWorkbench({
           text: "text-on-safe-container",
           score: "text-safe",
         }
-      : analysis.verdict === "CAUTION"
+      : analysis?.verdict === "CAUTION"
         ? {
             banner: "bg-caution-container border-caution",
             pill: "bg-caution text-on-caution",
@@ -324,79 +339,81 @@ export function OfferWorkbench({
             score: "text-light-error",
           };
 
-  const audit = analysis.domainAudit;
-  const auditRows = [
-    { label: "Claimed Brand", value: audit.claimedBrand ?? "Unverified Employer", badge: null },
-    { label: "Official Domain", value: audit.officialDomain ?? "None detected", badge: null },
-    {
-      label: "Sender Domain",
-      value: audit.senderDomain ?? "None provided",
-      badge: audit.senderDomainMatchesBrand
-        ? { text: "MATCH", cls: "bg-safe-container text-on-safe-container" }
-        : audit.isFreeEmail
-          ? { text: "FREE WEBMAIL", cls: "bg-light-error-container text-light-on-error-container" }
-          : audit.senderDomain
-            ? { text: "MISMATCH", cls: "bg-caution-container text-on-caution-container" }
-            : null,
-    },
-    {
-      label: "Sender MX Record",
-      value:
-        audit.senderMxValid === true
-          ? "Valid MX Found"
-          : audit.senderMxValid === false
-            ? "No MX Found"
-            : "Not checked",
-      badge:
-        audit.senderMxValid === true
-          ? { text: "MX VALID", cls: "bg-safe-container text-on-safe-container" }
-          : audit.senderMxValid === false
-            ? { text: "NO MX", cls: "bg-caution-container text-on-caution-container" }
-            : null,
-    },
-    {
-      label: "Portal Host",
-      value: audit.portalHost ?? "None provided",
-      badge: audit.hasApkDownload
-        ? { text: ".APK PAYLOAD", cls: "bg-light-error-container text-light-on-error-container" }
-        : audit.suspiciousTld
-          ? { text: "RISKY TLD", cls: "bg-light-error-container text-light-on-error-container" }
-          : audit.isShortener
-            ? { text: "SHORTENER", cls: "bg-caution-container text-on-caution-container" }
-            : audit.portalDnsValid === true
-              ? { text: "DNS OK", cls: "bg-safe-container text-on-safe-container" }
-              : audit.portalDnsValid === false
-                ? { text: "NXDOMAIN", cls: "bg-light-error-container text-light-on-error-container" }
+  const audit = analysis?.domainAudit;
+  const auditRows = audit
+    ? [
+        { label: "Claimed Brand", value: audit.claimedBrand ?? "Unverified Employer", badge: null },
+        { label: "Official Domain", value: audit.officialDomain ?? "None detected", badge: null },
+        {
+          label: "Sender Domain",
+          value: audit.senderDomain ?? "None provided",
+          badge: audit.senderDomainMatchesBrand
+            ? { text: "MATCH", cls: "bg-safe-container text-on-safe-container" }
+            : audit.isFreeEmail
+              ? { text: "FREE WEBMAIL", cls: "bg-light-error-container text-light-on-error-container" }
+              : audit.senderDomain
+                ? { text: "MISMATCH", cls: "bg-caution-container text-on-caution-container" }
                 : null,
-    },
-    {
-      label: "Typosquatting",
-      value:
-        audit.typosquatting.reason ??
-        (audit.portalDomainMatchesBrand
-          ? `Exact match under ${audit.officialDomain}`
-          : "No lookalike domain detected"),
-      badge: audit.typosquatting.detected
-        ? { text: "DETECTED", cls: "bg-light-error-container text-light-on-error-container" }
-        : { text: "CLEAR", cls: "bg-safe-container text-on-safe-container" },
-    },
-    {
-      label: "Live Page Fetch",
-      value: audit.livePageFetch.pageTitle
-        ? `${audit.livePageFetch.note} · "${audit.livePageFetch.pageTitle}"`
-        : audit.livePageFetch.note,
-      badge: null,
-    },
-  ];
+        },
+        {
+          label: "Sender MX Record",
+          value:
+            audit.senderMxValid === true
+              ? "Valid MX Found"
+              : audit.senderMxValid === false
+                ? "No MX Found"
+                : "Not checked",
+          badge:
+            audit.senderMxValid === true
+              ? { text: "MX VALID", cls: "bg-safe-container text-on-safe-container" }
+              : audit.senderMxValid === false
+                ? { text: "NO MX", cls: "bg-caution-container text-on-caution-container" }
+                : null,
+        },
+        {
+          label: "Portal Host",
+          value: audit.portalHost ?? "None provided",
+          badge: audit.hasApkDownload
+            ? { text: ".APK PAYLOAD", cls: "bg-light-error-container text-light-on-error-container" }
+            : audit.suspiciousTld
+              ? { text: "RISKY TLD", cls: "bg-light-error-container text-light-on-error-container" }
+              : audit.isShortener
+                ? { text: "SHORTENER", cls: "bg-caution-container text-on-caution-container" }
+                : audit.portalDnsValid === true
+                  ? { text: "DNS OK", cls: "bg-safe-container text-on-safe-container" }
+                  : audit.portalDnsValid === false
+                    ? { text: "NXDOMAIN", cls: "bg-light-error-container text-light-on-error-container" }
+                    : null,
+        },
+        {
+          label: "Typosquatting",
+          value:
+            audit.typosquatting.reason ??
+            (audit.portalDomainMatchesBrand
+              ? `Exact match under ${audit.officialDomain}`
+              : "No lookalike domain detected"),
+          badge: audit.typosquatting.detected
+            ? { text: "DETECTED", cls: "bg-light-error-container text-light-on-error-container" }
+            : { text: "CLEAR", cls: "bg-safe-container text-on-safe-container" },
+        },
+        {
+          label: "Live Page Fetch",
+          value: audit.livePageFetch.pageTitle
+            ? `${audit.livePageFetch.note} · "${audit.livePageFetch.pageTitle}"`
+            : audit.livePageFetch.note,
+          badge: null,
+        },
+      ]
+    : [];
 
   const showMessageHooks = activeTab === "message-hooks" || activeTab === "all";
   const showDomainSignals = activeTab === "domain-signals" || activeTab === "all";
   const showRawJson = activeTab === "raw-json" || activeTab === "all";
 
-  const threatClauses = analysis.highlightedClauses.filter(
+  const threatClauses = (analysis?.highlightedClauses ?? []).filter(
     (c) => c.hookId !== "verified_signal",
   );
-  const verifiedClauses = analysis.highlightedClauses.filter(
+  const verifiedClauses = (analysis?.highlightedClauses ?? []).filter(
     (c) => c.hookId === "verified_signal",
   );
 
@@ -405,7 +422,13 @@ export function OfferWorkbench({
     setRecruiterEmail("");
     setPortalUrl("");
     setOfferText("");
+    setAnalyzedText("");
+    setAnalysis(null);
     setErrorMsg(null);
+    setIsSpeaking(false);
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
     clearImage();
     setTimeout(() => textAreaRef.current?.focus(), 0);
   };
@@ -703,19 +726,24 @@ export function OfferWorkbench({
                   Checks Run
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface font-mono text-[11px]">
-                  {analysis.engineMode === "hybrid_gemini_and_dns"
-                    ? "Hybrid: Gemini + Live DNS"
-                    : "Deterministic Forensics"}
+                  {isLoading
+                    ? "Running..."
+                    : !analysis
+                      ? "Standby"
+                      : analysis.engineMode === "hybrid_gemini_and_dns"
+                        ? "Hybrid: Gemini + Live DNS"
+                        : "Deterministic Forensics"}
                 </span>
               </div>
               <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                {isLoading ? "Running..." : `Total: ${totalMs}ms`}
+                {isLoading ? "Running..." : analysis ? `Total: ${totalMs}ms` : "Ready"}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              {analysis.pipelineSteps.map((step) => {
-                const isDone = !isLoading && step.status === "completed";
-                const isFallback = !isLoading && step.status === "fallback";
+              {pipelineSteps.map((step) => {
+                const isDone = Boolean(analysis) && !isLoading && step.status === "completed";
+                const isFallback = Boolean(analysis) && !isLoading && step.status === "fallback";
+                const isStandby = !analysis && !isLoading;
                 return (
                   <div
                     key={step.step}
@@ -728,18 +756,26 @@ export function OfferWorkbench({
                             ? "text-safe"
                             : isFallback
                               ? "text-caution"
-                              : "text-light-primary"
+                              : isStandby
+                                ? "text-light-outline"
+                                : "text-light-primary"
                         }`}
                         aria-hidden="true"
                       >
-                        {isDone ? "check_circle" : isFallback ? "shield" : "sync"}
+                        {isDone
+                          ? "check_circle"
+                          : isFallback
+                            ? "shield"
+                            : isStandby
+                              ? "radio_button_unchecked"
+                              : "sync"}
                       </span>
                       <span className="font-label text-label-sm text-light-on-surface truncate">
                         {step.label}
                       </span>
                     </div>
                     <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums shrink-0">
-                      {isLoading ? "..." : `${step.durationMs}ms`}
+                      {isLoading ? "..." : analysis ? `${step.durationMs}ms` : "—"}
                     </span>
                   </div>
                 );
@@ -748,8 +784,30 @@ export function OfferWorkbench({
           </div>
         </section>
 
-        {/* RIGHT: Verdict Banner + Tabbed Forensic Dossier */}
+        {/* RIGHT: Verdict Banner + Tabbed Forensic Dossier (or Blank Ready State) */}
         <section className="lg:col-span-7 flex flex-col gap-gutter-md" aria-label="Forensic Verdict">
+          {!analysis ? (
+            <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col items-center text-center gap-gutter-md">
+              <div className="w-12 h-12 rounded-full bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center text-light-primary">
+                <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
+                  {isLoading ? "sync" : "policy"}
+                </span>
+              </div>
+              <div className="max-w-md space-y-1.5">
+                <h3 className="font-headline text-headline-md text-light-on-surface">
+                  {isLoading
+                    ? "Running 4-Stage Forensic X-Ray..."
+                    : "Ready for Custom Forensic Check"}
+                </h3>
+                <p className="font-body text-body-md text-light-on-surface-variant">
+                  {isLoading
+                    ? "Checking corporate DNS/MX records, brand typosquatting, 5 manipulation hooks, and Gemini AI signals."
+                    : "Enter any recruiter email, portal URL, job offer message, or upload an offer-letter screenshot on the left, then click Check This Offer."}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
           {/* 1. Traffic-Light Verdict Banner + Action Kit */}
           <article
             className={`rounded-md p-gutter-lg flex flex-col gap-gutter-md shadow-sm border ${verdictStyles.banner}`}
@@ -1277,6 +1335,8 @@ export function OfferWorkbench({
               </div>
             )}
           </div>
+            </>
+          )}
         </section>
       </div>
     </main>
