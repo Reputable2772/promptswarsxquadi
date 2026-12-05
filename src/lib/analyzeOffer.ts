@@ -27,6 +27,28 @@ function deriveVerdictHeadline(params: {
   return "LOOKS LEGITIMATE · VERIFIED OFFICIAL SIGNALS";
 }
 
+function findFlexiblePhraseSpan(
+  baseText: string,
+  phrase: string,
+): { start: number; end: number } | null {
+  const exactIdx = baseText.toLowerCase().indexOf(phrase.toLowerCase());
+  if (exactIdx !== -1) {
+    return { start: exactIdx, end: exactIdx + phrase.length };
+  }
+
+  // Fallback: match ignoring collapsed whitespace differences from LLM output
+  const tokens = phrase.trim().split(/\s+/).filter(Boolean);
+  if (tokens.length < 2) return null;
+  const pattern = tokens
+    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("\\s+");
+  const match = new RegExp(pattern, "i").exec(baseText);
+  if (match && match.index !== undefined) {
+    return { start: match.index, end: match.index + match[0].length };
+  }
+  return null;
+}
+
 function mergeHighlightedClauses(
   baseText: string,
   deterministicClauses: HighlightedClause[],
@@ -38,13 +60,11 @@ function mergeHighlightedClauses(
   }>,
 ): HighlightedClause[] {
   const merged = [...deterministicClauses];
-  const lowerText = baseText.toLowerCase();
 
   for (const item of aiPhrases) {
-    const idx = lowerText.indexOf(item.phrase.toLowerCase());
-    if (idx === -1) continue;
-    const start = idx;
-    const end = idx + item.phrase.length;
+    const span = findFlexiblePhraseSpan(baseText, item.phrase);
+    if (!span) continue;
+    const { start, end } = span;
     const overlaps = merged.some((existing) => start < existing.end && end > existing.start);
     if (overlaps) continue;
     merged.push({
