@@ -154,20 +154,18 @@ export function VerdictSummaryCard({
             <span>{copiedKey === "reply" ? "Copied!" : "Copy Safe Reply"}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onCopy("1930", analysis.actionKit.cybercrimeReportSummary)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-label text-label-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-opacity cursor-pointer ${
-              analysis.verdict === "SAFE"
-                ? "bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low"
-                : "bg-light-error text-light-on-error hover:opacity-90"
-            }`}
-          >
-            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-              report
-            </span>
-            <span>{copiedKey === "1930" ? "Copied!" : "Copy 1930 Report"}</span>
-          </button>
+          {analysis.verdict !== "SAFE" && (
+            <button
+              type="button"
+              onClick={() => onCopy("1930", analysis.actionKit.cybercrimeReportSummary)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-label text-label-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-opacity cursor-pointer bg-light-error text-light-on-error hover:opacity-90"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                report
+              </span>
+              <span>{copiedKey === "1930" ? "Copied!" : "Copy 1930 Report"}</span>
+            </button>
+          )}
         </div>
       </div>
     </article>

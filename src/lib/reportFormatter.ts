@@ -80,7 +80,9 @@ export function buildTextReport({
     "RECOMMENDED ACTIONS:",
     `- Official Verify Portal: ${safeExternalHttpUrl(analysis.actionKit.officialVerifyUrl)}`,
     `- Safe Reply: ${analysis.actionKit.safeReply}`,
-    "- If paid or Aadhaar/PAN shared: Dial 1930 immediately or file at https://cybercrime.gov.in",
+    analysis.verdict === "SAFE"
+      ? "- No scam indicators detected. Always confirm final onboarding directly on the verified corporate portal above."
+      : "- If paid or Aadhaar/PAN shared: Dial 1930 immediately or file at https://cybercrime.gov.in",
     "================================================================",
   );
 
