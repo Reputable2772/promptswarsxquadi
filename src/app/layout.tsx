@@ -23,7 +23,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "OfferXRay — Job Offer & Recruitment Scam Forensics",
   description:
-    "Verify any job offer, recruiter email, career portal URL, or offer letter screenshot before paying a rupee or sharing your Aadhaar/PAN.",
+    "Verify any job offer, recruiter email, career portal URL, UPI QR code, or offer letter screenshot before paying a rupee or sharing your Aadhaar/PAN.",
 };
 
 export default function RootLayout({

@@ -14,8 +14,9 @@ export default function HowItWorksPage() {
             </h2>
             <p className="font-body text-body-lg text-light-on-surface-variant text-pretty mt-1">
               No black-box score. OfferXRay combines deterministic DNS/MX verification, brand
-              typosquatting math, a 5-hook psychological scanner, and Gemini Multimodal Vision so
-              every verdict is backed by inspectable proof.
+              typosquatting math, a 5-hook psychological scanner, UPI QR/URI payment dissection,
+              and Gemini Multimodal Vision double-checking so every verdict is backed by inspectable
+              proof.
             </p>
           </div>
           <Link
@@ -29,12 +30,12 @@ export default function HowItWorksPage() {
           </Link>
         </section>
 
-        {/* 4-Stage Hybrid Pipeline */}
+        {/* 5-Stage Hybrid Forensic Pipeline */}
         <section
-          aria-label="4-Stage Hybrid Pipeline"
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch"
+          aria-label="5-Stage Hybrid Forensic Pipeline"
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-gutter-md items-stretch"
         >
-          <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+          <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-mono-sm text-light-primary tabular-nums">
                 STAGE 01 · LIVE DNS
@@ -47,13 +48,13 @@ export default function HowItWorksPage() {
               </span>
             </div>
             <h3 className="font-title text-title-md text-light-on-surface">DNS &amp; MX Lookup</h3>
-            <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
-              Verifies whether the sender domain has real corporate MX records, flags free webmail
-              (Gmail/Yahoo/Outlook) posing as HR, and checks portal DNS &amp; safe page titles.
+            <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Verifies corporate MX records, flags free webmail (Gmail/Yahoo/Outlook) posing as HR,
+              and performs SSRF-safe portal checks.
             </p>
           </article>
 
-          <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+          <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-mono-sm text-light-primary tabular-nums">
                 STAGE 02 · ~3ms
@@ -66,16 +67,15 @@ export default function HowItWorksPage() {
               </span>
             </div>
             <h3 className="font-title text-title-md text-light-on-surface">
-              Brand Matrix &amp; Typosquatting
+              Brand &amp; Typosquatting
             </h3>
-            <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
-              Compares 30+ claimed employers (TCS, Infosys, Wipro, Amazon, HDFC, ISRO) against
-              official domains using Levenshtein &amp; homoglyph math, risky TLDs, shorteners, and
-              .apk payloads.
+            <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Compares 30+ employers against official domains with Levenshtein &amp; homoglyph
+              math, risky TLDs, shorteners, and .apk links.
             </p>
           </article>
 
-          <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+          <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-mono-sm text-light-primary tabular-nums">
                 STAGE 03 · ~5ms
@@ -88,18 +88,18 @@ export default function HowItWorksPage() {
               </span>
             </div>
             <h3 className="font-title text-title-md text-light-on-surface">
-              5-Hook Manipulation Scan
+              5-Hook Coercion Scan
             </h3>
-            <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
-              Scores the exact coercion hooks used in Indian job scams and highlights offending
-              clauses inline with plain-English explanations.
+            <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Scores coercion hooks in Indian job scams and highlights offending phrases inline with
+              plain-English reasons.
             </p>
           </article>
 
-          <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+          <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-mono-sm text-light-primary tabular-nums">
-                STAGE 04 · VISION
+                STAGE 04 · AI VISION
               </span>
               <span
                 className="material-symbols-outlined text-[20px] text-light-primary"
@@ -109,11 +109,33 @@ export default function HowItWorksPage() {
               </span>
             </div>
             <h3 className="font-title text-title-md text-light-on-surface">
-              Gemini Multimodal Fusion
+              Gemini Double-Check
             </h3>
-            <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
-              Inspects uploaded offer letters and chat screenshots via Gemini 3.5 Flash Lite Vision
-              for missing CINs, fake stamps, and embedded UPI fee QR codes.
+            <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Transcribes image-only uploads, spots fake seals or missing CINs, and catches
+              natural-language tricks via Gemini 3.5 Flash Lite.
+            </p>
+          </article>
+
+          <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-mono-sm text-light-primary tabular-nums">
+                STAGE 05 · UPI/QR
+              </span>
+              <span
+                className="material-symbols-outlined text-[20px] text-light-primary"
+                aria-hidden="true"
+              >
+                qr_code_scanner
+              </span>
+            </div>
+            <h3 className="font-title text-title-md text-light-on-surface">
+              UPI QR &amp; URI Dissector
+            </h3>
+            <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Decodes QR codes in screenshots (<span className="font-mono text-mono-sm">jsQR</span>
+              ), <span className="font-mono text-mono-sm">upi://pay</span> links, and VPAs to
+              expose payee IDs and amounts.
             </p>
           </article>
         </section>

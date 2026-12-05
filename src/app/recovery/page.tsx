@@ -35,6 +35,18 @@ const OFFICIAL_PORTALS = [
     url: "https://careers.cognizant.com",
     label: "careers.cognizant.com",
   },
+  {
+    company: "Amazon India",
+    domain: "Official: @amazon.com · Portal: amazon.jobs",
+    url: "https://www.amazon.jobs",
+    label: "amazon.jobs",
+  },
+  {
+    company: "Google",
+    domain: "Official: @google.com · Portal: careers.google.com",
+    url: "https://careers.google.com",
+    label: "careers.google.com",
+  },
 ];
 
 export default function RecoveryPage() {
@@ -101,7 +113,8 @@ export default function RecoveryPage() {
                       Dial 1930 &amp; Freeze UPI Trail
                     </p>
                     <p className="font-body text-body-sm text-light-on-surface-variant">
-                      Keep your UTR/transaction ID, date, amount, and scammer&apos;s UPI ID ready.
+                      Keep your UTR/transaction ID, date, amount, scammer&apos;s UPI ID, and a
+                      downloaded OfferXRay forensic report ready.
                     </p>
                   </div>
                 </li>
