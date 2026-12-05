@@ -459,7 +459,7 @@ export function runManipulationAnalysis(
         : "I do not participate in upfront-fee hiring or Telegram task schemes. Please do not contact this number again.";
 
   const cybercrimeReportSummary = [
-    `[OfferShield Incident Summary]`,
+    `[OfferXRay Incident Summary]`,
     `Verdict: ${verdictHeadline} (Risk ${riskScore}/100)`,
     domainAudit.claimedBrand ? `Impersonated Brand: ${domainAudit.claimedBrand}` : null,
     domainAudit.senderEmail ? `Sender Email: ${domainAudit.senderEmail}` : null,

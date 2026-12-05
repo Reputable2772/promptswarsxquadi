@@ -850,17 +850,17 @@ export function OfferWorkbench({
           {/* 2. Tabbed Forensic Dossier */}
           <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden flex flex-col">
             <div
-              className="border-b border-light-outline-variant bg-light-surface-container-low px-gutter-md flex items-center justify-between gap-2 overflow-x-auto"
+              className="border-b border-light-outline-variant bg-light-surface-container-low px-gutter-md py-1 sm:py-0 flex flex-wrap items-center justify-between gap-2"
               role="tablist"
               aria-label="Evidence Views"
             >
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1">
                 {(
                   [
                     ["all", "All Proof"],
-                    ["message-hooks", "Highlighted Lines & Tricks"],
-                    ["domain-signals", "Website & Email Check"],
-                    ["raw-json", "Technical Data (JSON)"],
+                    ["message-hooks", "Lines & Tricks"],
+                    ["domain-signals", "Website & Email"],
+                    ["raw-json", "JSON"],
                   ] as const
                 ).map(([key, label]) => {
                   const selected = activeTab === key;
@@ -873,8 +873,8 @@ export function OfferWorkbench({
                       onClick={() => setActiveTab(key)}
                       className={
                         selected
-                          ? "px-3.5 py-3 border-b-2 border-light-primary text-light-primary font-label text-label-md whitespace-nowrap cursor-pointer"
-                          : "px-3.5 py-3 border-b-2 border-transparent text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md whitespace-nowrap cursor-pointer"
+                          ? "px-3 py-2.5 border-b-2 border-light-primary text-light-primary font-label text-label-md whitespace-nowrap cursor-pointer"
+                          : "px-3 py-2.5 border-b-2 border-transparent text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md whitespace-nowrap cursor-pointer"
                       }
                     >
                       {label}
