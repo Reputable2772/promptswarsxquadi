@@ -1,0 +1,45 @@
+import type { PresetScenario } from "./types";
+
+export const PRESET_SCENARIOS: PresetScenario[] = [
+  {
+    id: "tcs-deposit",
+    shortTitle: "Fake TCS Deposit Scam",
+    tag: "HIGH RISK · FEE TRAP",
+    expectedVerdict: "DANGER",
+    recruiterEmail: "hr.tcs.onboarding@gmail.com",
+    portalUrl: "https://tcs-careers-onboarding.xyz/verify-slot",
+    text: "Congratulations! You are shortlisted for TCS Software Engineer (CTC 7.5 LPA) from our HR Desk (hr.tcs.onboarding@gmail.com). To lock your onboarding kit and MacBook dispatch, pay a refundable security deposit of ₹2,499 via UPI at https://tcs-careers-onboarding.xyz/verify-slot before 4:00 PM today or your seat passes to the next candidate. Also reply with your Aadhaar & PAN copy.",
+    hasSampleImage: false,
+  },
+  {
+    id: "telegram-task",
+    shortTitle: "Telegram Prepaid Task Trap",
+    tag: "CRITICAL · TASK LADDER",
+    expectedVerdict: "DANGER",
+    recruiterEmail: "mentor.priya.hr@outlook.com",
+    portalUrl: "https://bit.ly/vip-task-desk-88",
+    text: "Hi! Part-time remote work from phone: Earn ₹3,500 to ₹8,000 daily by rating hotel listings & liking YouTube videos. No experience needed! Join our Telegram Receptionist @PriyaTaskHR and complete 3 trial tasks to get ₹150 instant UPI bonus, then choose our ₹2,000 VIP Merchant Task Plan for 30% commission.",
+    hasSampleImage: false,
+  },
+  {
+    id: "infosys-xray",
+    shortTitle: "Fake Infosys Offer Letter",
+    tag: "DANGER · APK + KYC",
+    expectedVerdict: "DANGER",
+    recruiterEmail: "careers@infosys-india-hiring.com",
+    portalUrl: "https://infosys-india-hiring.com/portal/OfferApp.apk",
+    text: "Dear Candidate, attached is your Infosys Systems Engineer Offer Letter (Ref: INF/2026/9921). Please download our HR Onboarding App (OfferApp.apk) from https://infosys-india-hiring.com/portal/OfferApp.apk and upload your Aadhaar front/back, PAN card, and cancelled cheque within 3 hours to activate your ₹45,000 signing bonus.",
+    hasSampleImage: true,
+    sampleImageTitle: "Infosys_Offer_Letter_Sample.svg",
+  },
+  {
+    id: "legit-control",
+    shortTitle: "Legitimate Campus Offer",
+    tag: "SAFE · CONTROL CASE",
+    expectedVerdict: "SAFE",
+    recruiterEmail: "campus.hiring@tcs.com",
+    portalUrl: "https://nextstep.tcs.com/campus",
+    text: "Dear Candidate, following your technical and HR interviews on campus, please log in to the official TCS NextStep portal (https://nextstep.tcs.com/campus) using your registered DT reference number to review your provisional offer letter. Note: TCS does not charge any fee at any stage of the recruitment process. You have 7 days to accept or decline.",
+    hasSampleImage: false,
+  },
+];

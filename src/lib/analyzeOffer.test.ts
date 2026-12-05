@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import { analyzeOffer } from "./analyzeOffer";
+import {
+  detectClaimedBrand,
+  evaluateTyposquatting,
+  isUnsafeHostname,
+  levenshteinDistance,
+} from "./domainForensics";
+import { PRESET_SCENARIOS } from "./presets";
+
+describe("OfferShield Forensic Engine", () => {
+  it("detects Fake TCS Deposit Scam with free-email impersonation and fee trap", async () => {
+    const tcsScam = PRESET_SCENARIOS.find((p) => p.id === "tcs-deposit")!;
+    const res = await analyzeOffer(
+      {
+        text: tcsScam.text,
+        recruiterEmail: tcsScam.recruiterEmail,
+        portalUrl: tcsScam.portalUrl,
+      },
+      { skipNetwork: true, skipAi: true },
+    );
+
+    expect(res.verdict).toBe("DANGER");
+    expect(res.riskScore).toBeGreaterThanOrEqual(75);
+    expect(res.domainAudit.claimedBrand).toContain("TCS");
+    expect(res.domainAudit.isFreeEmail).toBe(true);
+    expect(res.domainAudit.senderDomainMatchesBrand).toBe(false);
+    expect(res.domainAudit.suspiciousTld).toBe(true);
+    expect(res.domainAudit.typosquatting.detected).toBe(true);
+    expect(res.hooks.find((h) => h.id === "fee_trap")!.score).toBeGreaterThanOrEqual(40);
+    expect(res.highlightedClauses.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("detects Telegram Prepaid Task Scam", async () => {
+    const taskScam = PRESET_SCENARIOS.find((p) => p.id === "telegram-task")!;
+    const res = await analyzeOffer(
+      {
+        text: taskScam.text,
+        recruiterEmail: taskScam.recruiterEmail,
+        portalUrl: taskScam.portalUrl,
+      },
+      { skipNetwork: true, skipAi: true },
+    );
+
+    expect(res.verdict).toBe("DANGER");
+    expect(res.riskScore).toBeGreaterThanOrEqual(75);
+    expect(res.domainAudit.isShortener).toBe(true);
+    expect(res.hooks.find((h) => h.id === "task_greed")!.score).toBeGreaterThanOrEqual(60);
+    expect(res.hooks.find((h) => h.id === "fee_trap")!.score).toBeGreaterThanOrEqual(40);
+  });
+
+  it("detects Fake Infosys APK + KYC harvest + lookalike domain", async () => {
+    const infyScam = PRESET_SCENARIOS.find((p) => p.id === "infosys-xray")!;
+    const res = await analyzeOffer(
+      {
+        text: infyScam.text,
+        recruiterEmail: infyScam.recruiterEmail,
+        portalUrl: infyScam.portalUrl,
+      },
+      { skipNetwork: true, skipAi: true },
+    );
+
+    expect(res.verdict).toBe("DANGER");
+    expect(res.domainAudit.hasApkDownload).toBe(true);
+    expect(res.domainAudit.typosquatting.detected).toBe(true);
+    expect(res.hooks.find((h) => h.id === "kyc_harvest")!.score).toBeGreaterThanOrEqual(30);
+    expect(res.verdictHeadline).toContain("APK");
+  });
+
+  it("passes Legitimate Campus Offer Control with zero false positives", async () => {
+    const legit = PRESET_SCENARIOS.find((p) => p.id === "legit-control")!;
+    const res = await analyzeOffer(
+      {
+        text: legit.text,
+        recruiterEmail: legit.recruiterEmail,
+        portalUrl: legit.portalUrl,
+      },
+      { skipNetwork: true, skipAi: true },
+    );
+
+    expect(res.verdict).toBe("SAFE");
+    expect(res.riskScore).toBeLessThanOrEqual(15);
+    expect(res.domainAudit.senderDomainMatchesBrand).toBe(true);
+    expect(res.domainAudit.portalDomainMatchesBrand).toBe(true);
+    expect(res.redFlags).toHaveLength(0);
+    expect(res.trustSignals.length).toBeGreaterThanOrEqual(3);
+    expect(res.hooks.find((h) => h.id === "fee_trap")!.score).toBe(0);
+  });
+
+  it("computes Levenshtein/homoglyph lookalikes and blocks private SSRF hostnames", () => {
+    expect(levenshteinDistance("arnazon", "amazon")).toBe(2);
+    expect(levenshteinDistance("amazan", "amazon")).toBe(1);
+    const brand = detectClaimedBrand("Hiring at Amazon India");
+    expect(brand?.id).toBe("amazon");
+
+    expect(evaluateTyposquatting(["arnazon-jobs.com"], brand).detected).toBe(true);
+    expect(evaluateTyposquatting(["amaz0n-careers.xyz"], brand).detected).toBe(true);
+    expect(evaluateTyposquatting(["amazn-hiring.com"], brand).detected).toBe(true);
+
+    expect(isUnsafeHostname("localhost")).toBe(true);
+    expect(isUnsafeHostname("127.0.0.1")).toBe(true);
+    expect(isUnsafeHostname("169.254.169.254")).toBe(true);
+    expect(isUnsafeHostname("192.168.1.10")).toBe(true);
+    expect(isUnsafeHostname("careers.tcs.com")).toBe(false);
+  });
+});
