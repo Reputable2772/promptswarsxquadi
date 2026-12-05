@@ -30,7 +30,7 @@ export const PRESET_SCENARIOS: PresetScenario[] = [
     portalUrl: "https://infosys-india-hiring.com/portal/OfferApp.apk",
     text: "Dear Candidate, attached is your Infosys Systems Engineer Offer Letter (Ref: INF/2026/9921). Please download our HR Onboarding App (OfferApp.apk) from https://infosys-india-hiring.com/portal/OfferApp.apk and upload your Aadhaar front/back, PAN card, and cancelled cheque within 3 hours to activate your ₹45,000 signing bonus.",
     hasSampleImage: true,
-    sampleImageTitle: "Infosys_Offer_Letter_Sample.svg",
+    sampleImageTitle: "infosys-fake-offer.png",
   },
   {
     id: "legit-control",
@@ -38,8 +38,8 @@ export const PRESET_SCENARIOS: PresetScenario[] = [
     tag: "SAFE · CONTROL CASE",
     expectedVerdict: "SAFE",
     recruiterEmail: "campus.hiring@tcs.com",
-    portalUrl: "https://nextstep.tcs.com/campus",
-    text: "Dear Candidate, following your technical and HR interviews on campus, please log in to the official TCS NextStep portal (https://nextstep.tcs.com/campus) using your registered DT reference number to review your provisional offer letter. Note: TCS does not charge any fee at any stage of the recruitment process. You have 7 days to accept or decline.",
+    portalUrl: "https://www.tcs.com/careers",
+    text: "Dear Candidate, following your technical and HR interviews on campus, please log in to the official TCS Careers portal (https://www.tcs.com/careers) using your registered DT reference number to review your provisional offer letter. Note: TCS does not charge any fee at any stage of the recruitment process. You have 7 days to accept or decline.",
     hasSampleImage: false,
   },
 ];

@@ -1,14 +1,14 @@
-# OfferShield — Forensic Inspector for Job, Internship & Task Scams
+# OfferXRay — Forensic Inspector for Job, Internship & Task Scams
 
 **PromptWars x Quad Bengaluru** · *Stage 01: The Approach* · Built in English for Students, First-Time Job Seekers, and Automated Verification.
 
 > **Spot it. Stop it. Before it costs anything.**  
-> OfferShield verifies recruiter emails, job offer letters, WhatsApp/Telegram task pitches, and hiring portal links **before** a candidate pays a "refundable deposit" or shares Aadhaar/PAN documents.
+> OfferXRay verifies recruiter emails, job offer letters, WhatsApp/Telegram task pitches, and hiring portal links **before** a candidate pays a "refundable deposit" or shares Aadhaar/PAN documents.
 
 ---
 
-## Why OfferShield?
-Students and job seekers in India actively verify sketchy recruiter messages and career portals on the web before paying "laptop/registration fees" or sideloading `.apk` onboarding apps. Instead of acting as a generic black-box LLM wrapper, OfferShield runs a **4-stage verifiable forensic pipeline**:
+## Why OfferXRay?
+Students and job seekers in India actively verify sketchy recruiter messages and career portals on the web before paying "laptop/registration fees" or sideloading `.apk` onboarding apps. Instead of acting as a generic black-box LLM wrapper, OfferXRay runs a **4-stage verifiable forensic pipeline**:
 
 1. **Live DNS, MX & Safe Page Check (`src/lib/domainForensics.ts`):**
    - Resolves mail (`MX`) and host (`A`) records via `node:dns/promises`.
@@ -33,6 +33,11 @@ Students and job seekers in India actively verify sketchy recruiter messages and
 - `GET /api/health` — Service status and Gemini readiness.
 - `GET /api/presets` — 4 realistic Indian test cases (3 scam archetypes + 1 legitimate campus offer control).
 - `POST /api/analyze` — Runs the 4-stage pipeline and returns `riskScore`, `verdict`, `pipelineSteps`, `domainAudit`, `hooks`, `highlightedClauses`, `visualFindings`, `trustSignals`, `redFlags`, and `actionKit`.
+
+## Pages
+- `/` — Interactive OfferXRay Forensic Workbench (4 1-click scenarios, custom intake, multimodal screenshot/offer letter X-Ray, inline clause highlights, 5-hook profiler, live DNS/MX audit, Read Verdict Aloud TTS, JSON trace).
+- `/how-it-works` — Transparent explanation of the 4-stage pipeline, 5 psychological hooks, and false-positive prevention.
+- `/recovery` — Golden-hour 1930 cybercrime helpline checklist, safe bluff-caller replies, and verified official career portals.
 
 ---
 
