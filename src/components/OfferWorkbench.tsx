@@ -1,5 +1,6 @@
 "use client";
 
+import jsQR from "jsqr";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type {
   AnalyzeResponse,
@@ -28,6 +29,100 @@ async function loadImageUrlAsDataUrl(url: string): Promise<{ dataUrl: string; mi
     reader.readAsDataURL(blob);
   });
   return { dataUrl, mimeType: blob.type || "image/png" };
+}
+
+async function extractQrFromDataUrl(dataUrl: string): Promise<string | null> {
+  if (typeof document === "undefined") return null;
+  try {
+    return await new Promise<string | null>((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = img.width;
+          canvas.height = img.height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return resolve(null);
+          ctx.drawImage(img, 0, 0);
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const decoded = jsQR(imgData.data, imgData.width, imgData.height);
+          resolve(decoded?.data?.trim() || null);
+        } catch {
+          resolve(null);
+        }
+      };
+      img.onerror = () => resolve(null);
+      img.src = dataUrl;
+    });
+  } catch {
+    return null;
+  }
+}
+
+function buildTextReport(params: {
+  analysis: AnalyzeResponse;
+  analyzedText: string;
+  recruiterEmail: string;
+  portalUrl: string;
+}): string {
+  const { analysis, analyzedText, recruiterEmail, portalUrl } = params;
+  const lines: string[] = [
+    "================================================================",
+    "OFFERXRAY — FORENSIC RECRUITMENT VERIFICATION REPORT",
+    `Generated: ${new Date().toISOString()}`,
+    "================================================================",
+    `VERDICT: ${analysis.verdict} — ${analysis.verdictHeadline}`,
+    `RISK SCORE: ${analysis.riskScore} / 100`,
+    `ENGINE MODE: ${analysis.engineMode}`,
+    "",
+    "SUMMARY:",
+    analysis.plainEnglishSummary,
+    "",
+    "SUBMITTED DETAILS:",
+    `- Recruiter Email: ${recruiterEmail || analysis.domainAudit.senderEmail || "None"}`,
+    `- Portal URL: ${portalUrl || analysis.domainAudit.portalUrl || "None"}`,
+    `- Message Text: ${analyzedText || "(None provided)"}`,
+    "",
+    "DOMAIN, DNS & BRAND AUDIT:",
+    `- Claimed Brand: ${analysis.domainAudit.claimedBrand ?? "Unverified"}`,
+    `- Official Domain: ${analysis.domainAudit.officialDomain ?? "None"}`,
+    `- Sender Domain Matches Brand: ${String(analysis.domainAudit.senderDomainMatchesBrand)}`,
+    `- Sender MX Valid: ${String(analysis.domainAudit.senderMxValid)}`,
+    `- Portal DNS Valid: ${String(analysis.domainAudit.portalDnsValid)}`,
+    `- Typosquatting Detected: ${analysis.domainAudit.typosquatting.detected} (${analysis.domainAudit.typosquatting.reason ?? "Clear"})`,
+  ];
+
+  if (analysis.upiAudit?.detected) {
+    lines.push(
+      "",
+      "UPI QR & PAYMENT PAYLOAD DISSECTOR:",
+      `- Source: ${analysis.upiAudit.source}`,
+      `- Payee UPI ID (pa): ${analysis.upiAudit.payeeVpa ?? "Unknown"}`,
+      `- Payee Name (pn): ${analysis.upiAudit.payeeName ?? "Unknown"}`,
+      `- Requested Debit (am): ${analysis.upiAudit.amountInr ? `INR ${analysis.upiAudit.amountInr}` : "Unspecified"}`,
+      `- Warning: ${analysis.upiAudit.warning}`,
+    );
+  }
+
+  lines.push(
+    "",
+    "5-HOOK MANIPULATION PROFILE:",
+    ...analysis.hooks.map((h) => `- ${h.name}: ${h.score}/100 (${h.evidence})`),
+    "",
+    "WARNING SIGNS / RED FLAGS:",
+    ...(analysis.redFlags.length ? analysis.redFlags.map((r) => `- ${r}`) : ["- None"]),
+    "",
+    "GOOD SIGNS / TRUST SIGNALS:",
+    ...(analysis.trustSignals.length ? analysis.trustSignals.map((t) => `- ${t}`) : ["- None"]),
+    "",
+    "RECOMMENDED ACTIONS:",
+    `- Official Verify Portal: ${analysis.actionKit.officialVerifyUrl}`,
+    `- Safe Reply: ${analysis.actionKit.safeReply}`,
+    "- If paid or Aadhaar/PAN shared: Dial 1930 immediately or file at https://cybercrime.gov.in",
+    "================================================================",
+  );
+
+  return lines.join("\n");
 }
 
 function renderHighlightedSegments(rawText: string, clauses: HighlightedClause[]) {
@@ -94,6 +189,7 @@ export function OfferWorkbench({
   const [imageBase64, setImageBase64] = useState<string | null>(null);
   const [imageMimeType, setImageMimeType] = useState<string | null>(null);
   const [imageName, setImageName] = useState<string | null>(null);
+  const [decodedQrPayload, setDecodedQrPayload] = useState<string | null>(null);
   const [uploadStatus, setUploadStatus] = useState(
     "Drop .png, .jpg, or .webp here, or click to browse",
   );
@@ -120,6 +216,7 @@ export function OfferWorkbench({
     setImageBase64(null);
     setImageMimeType(null);
     setImageName(null);
+    setDecodedQrPayload(null);
     setUploadStatus("Drop .png, .jpg, or .webp here, or click to browse");
     if (fileInputRef.current) fileInputRef.current.value = "";
   }, []);
@@ -131,6 +228,7 @@ export function OfferWorkbench({
       portalUrl: string;
       imageBase64?: string | null;
       imageMimeType?: string | null;
+      decodedQrPayload?: string | null;
     }) => {
       const trimmed = payload.text.trim();
       const trimmedEmail = payload.recruiterEmail.trim();
@@ -139,7 +237,8 @@ export function OfferWorkbench({
         trimmed.length < 3 &&
         trimmedEmail.length < 3 &&
         trimmedUrl.length < 4 &&
-        !payload.imageBase64
+        !payload.imageBase64 &&
+        !payload.decodedQrPayload
       ) {
         setErrorMsg(
           "Enter offer text, a recruiter email, a portal URL, or attach a screenshot to run a custom check.",
@@ -166,6 +265,7 @@ export function OfferWorkbench({
             portalUrl: trimmedUrl,
             ...(payload.imageBase64 ? { imageBase64: payload.imageBase64 } : {}),
             ...(payload.imageMimeType ? { imageMimeType: payload.imageMimeType } : {}),
+            ...(payload.decodedQrPayload ? { decodedQrPayload: payload.decodedQrPayload } : {}),
           }),
         });
         const data = (await res.json()) as AnalyzeResponse & { error?: string };
@@ -192,15 +292,18 @@ export function OfferWorkbench({
 
     let nextImg: string | null = null;
     let nextMime: string | null = null;
+    let nextQr: string | null = null;
 
     if (preset.hasSampleImage) {
       try {
         const loaded = await loadImageUrlAsDataUrl(SAMPLE_IMAGE_URL);
         nextImg = loaded.dataUrl;
         nextMime = loaded.mimeType;
+        nextQr = await extractQrFromDataUrl(loaded.dataUrl);
         setImageBase64(loaded.dataUrl);
         setImageMimeType(loaded.mimeType);
         setImageName(preset.sampleImageTitle ?? "infosys-fake-offer.png");
+        setDecodedQrPayload(nextQr);
         setUploadStatus("Sample offer letter attached");
       } catch {
         clearImage();
@@ -215,15 +318,18 @@ export function OfferWorkbench({
       portalUrl: preset.portalUrl,
       imageBase64: nextImg,
       imageMimeType: nextMime,
+      decodedQrPayload: nextQr,
     });
   };
 
   const handleLoadSampleImage = async () => {
     try {
       const loaded = await loadImageUrlAsDataUrl(SAMPLE_IMAGE_URL);
+      const qr = await extractQrFromDataUrl(loaded.dataUrl);
       setImageBase64(loaded.dataUrl);
       setImageMimeType(loaded.mimeType);
       setImageName("infosys-fake-offer.png");
+      setDecodedQrPayload(qr);
       setUploadStatus("Sample offer letter attached");
     } catch {
       setErrorMsg("Could not load built-in sample image.");
@@ -245,6 +351,9 @@ export function OfferWorkbench({
         reader.onerror = () => reject(new Error("Could not read file"));
         reader.readAsDataURL(file);
       });
+
+      const qr = await extractQrFromDataUrl(rawDataUrl);
+      setDecodedQrPayload(qr);
 
       // Keep payload safely under Vercel's 4.5 MB serverless limit for large phone screenshots
       if (file.size > 1_200_000) {
@@ -301,6 +410,25 @@ export function OfferWorkbench({
     }
     setCopiedKey(key);
     setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1600);
+  };
+
+  const handleDownloadReport = () => {
+    if (!analysis) return;
+    const report = buildTextReport({
+      analysis,
+      analyzedText,
+      recruiterEmail,
+      portalUrl,
+    });
+    const blob = new Blob([report], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `OfferXRay_Report_${analysis.verdict}_${new Date().toISOString().slice(0, 10)}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   const pipelineSteps =
@@ -442,7 +570,7 @@ export function OfferWorkbench({
   return (
     <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-gutter-lg py-gutter-md flex flex-col gap-gutter-md">
       {/* 1-Click Scenario Bar + Custom Check Card */}
-      <section aria-label="Test Scenarios and Custom Check" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-gutter-sm">
+      <section aria-label="Test Scenarios and Custom Check" className="print:hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-gutter-sm">
         {presets.map((preset) => {
           const isActive = activePresetId === preset.id;
           const isSafe = preset.expectedVerdict === "SAFE";
@@ -514,7 +642,7 @@ export function OfferWorkbench({
       {/* Two-Column Forensic Workbench */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
         {/* LEFT: Intake Form + Pipeline Telemetry */}
-        <section className="lg:col-span-5 flex flex-col gap-gutter-md" aria-label="Offer Intake">
+        <section className="print:hidden lg:col-span-5 flex flex-col gap-gutter-md" aria-label="Offer Intake">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -525,6 +653,7 @@ export function OfferWorkbench({
                 portalUrl,
                 imageBase64,
                 imageMimeType,
+                decodedQrPayload,
               });
             }}
             className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md"
@@ -695,8 +824,10 @@ export function OfferWorkbench({
                     <p className="font-label text-label-md text-light-on-surface truncate">
                       {imageName}
                     </p>
-                    <p className="font-body text-body-sm text-light-on-surface-variant">
-                      Ready for Gemini Vision inspection
+                    <p className="font-body text-body-sm text-light-on-surface-variant truncate">
+                      {decodedQrPayload
+                        ? `QR decoded: ${decodedQrPayload.slice(0, 46)}`
+                        : "Ready for Gemini Vision inspection"}
                     </p>
                   </div>
                 </div>
@@ -791,7 +922,7 @@ export function OfferWorkbench({
         </section>
 
         {/* RIGHT: Verdict Banner + Tabbed Forensic Dossier (or Blank Ready State) */}
-        <section className="lg:col-span-7 flex flex-col gap-gutter-md" aria-label="Forensic Verdict">
+        <section className="lg:col-span-7 print:col-span-12 flex flex-col gap-gutter-md" aria-label="Forensic Verdict">
           {!analysis ? (
             <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col items-center text-center gap-gutter-md">
               <div className="w-12 h-12 rounded-full bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center text-light-primary">
@@ -857,20 +988,50 @@ export function OfferWorkbench({
             </div>
 
             {/* Spot It -> Stop It Action Row */}
-            <div className="flex flex-wrap items-center justify-between gap-gutter-sm pt-3 border-t border-light-outline-variant/60">
-              <button
-                type="button"
-                onClick={handleSpeakVerdict}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-md hover:bg-light-surface-container-low transition-colors cursor-pointer"
-              >
-                <span
-                  className="material-symbols-outlined text-[17px] text-light-primary"
-                  aria-hidden="true"
+            <div className="print:hidden flex flex-wrap items-center justify-between gap-gutter-sm pt-3 border-t border-light-outline-variant/60">
+              <div className="flex flex-wrap items-center gap-gutter-sm">
+                <button
+                  type="button"
+                  onClick={handleSpeakVerdict}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-md hover:bg-light-surface-container-low transition-colors cursor-pointer"
                 >
-                  volume_up
-                </span>
-                <span>{isSpeaking ? "Stop Reading" : "Read Verdict Aloud"}</span>
-              </button>
+                  <span
+                    className="material-symbols-outlined text-[17px] text-light-primary"
+                    aria-hidden="true"
+                  >
+                    volume_up
+                  </span>
+                  <span>{isSpeaking ? "Stop Reading" : "Read Aloud"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadReport}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-md hover:bg-light-surface-container-low transition-colors cursor-pointer"
+                >
+                  <span
+                    className="material-symbols-outlined text-[16px] text-light-primary"
+                    aria-hidden="true"
+                  >
+                    download
+                  </span>
+                  <span>Download Report (.txt)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-md hover:bg-light-surface-container-low transition-colors cursor-pointer"
+                >
+                  <span
+                    className="material-symbols-outlined text-[16px] text-light-primary"
+                    aria-hidden="true"
+                  >
+                    print
+                  </span>
+                  <span>Print / PDF</span>
+                </button>
+              </div>
 
               <div className="flex flex-wrap items-center gap-gutter-sm">
                 <a
@@ -975,6 +1136,52 @@ export function OfferWorkbench({
             {/* Panel 1: Flagged Lines & 5 Manipulation Hooks */}
             {showMessageHooks && (
               <div className="p-gutter-lg flex flex-col gap-gutter-lg">
+                {analysis.upiAudit?.detected && (
+                  <div className="p-gutter-md rounded bg-light-error-container/50 border border-light-error flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="material-symbols-outlined text-[18px] text-light-error"
+                          aria-hidden="true"
+                        >
+                          qr_code_scanner
+                        </span>
+                        <h3 className="font-label text-label-lg text-light-on-error-container">
+                          UPI QR &amp; Payment Payload Dissector
+                        </h3>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-light-error text-light-on-error font-label text-label-sm uppercase">
+                        OUTGOING DEBIT TRAP
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                      <div className="p-2 rounded bg-light-surface-container-lowest border border-light-outline-variant">
+                        <span className="text-light-on-surface-variant block">Payee UPI ID (pa)</span>
+                        <span className="font-mono font-semibold text-light-on-surface break-all">
+                          {analysis.upiAudit.payeeVpa ?? "Unspecified"}
+                        </span>
+                      </div>
+                      <div className="p-2 rounded bg-light-surface-container-lowest border border-light-outline-variant">
+                        <span className="text-light-on-surface-variant block">Beneficiary (pn)</span>
+                        <span className="font-mono font-semibold text-light-on-surface break-all">
+                          {analysis.upiAudit.payeeName ?? "Unspecified"}
+                        </span>
+                      </div>
+                      <div className="p-2 rounded bg-light-surface-container-lowest border border-light-outline-variant">
+                        <span className="text-light-on-surface-variant block">Debit Amount (am)</span>
+                        <span className="font-mono font-semibold text-light-error tabular-nums">
+                          {analysis.upiAudit.amountInr
+                            ? `₹${analysis.upiAudit.amountInr}`
+                            : "Open Amount"}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="font-body text-body-sm text-light-on-error-container">
+                      {analysis.upiAudit.warning}
+                    </p>
+                  </div>
+                )}
+
                 {analysis.visualFindings.length > 0 && (
                   <div className="p-gutter-md rounded bg-light-error-container/40 border border-light-error/40 flex flex-col gap-gutter-sm">
                     <div className="flex items-center gap-2">

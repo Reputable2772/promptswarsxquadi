@@ -153,4 +153,34 @@ describe("OfferShield Forensic Engine", () => {
     expect(res.hooks.find((h) => h.id === "task_greed")!.score).toBeGreaterThanOrEqual(40);
     expect(res.highlightedClauses.length).toBeGreaterThanOrEqual(2);
   });
+
+  it("decodes upi://pay QR payloads and embedded UPI URIs into structured upiAudit", async () => {
+    const qrRes = await analyzeOffer(
+      {
+        text: "",
+        decodedQrPayload:
+          "upi://pay?pa=infy.hrdesk@ybl&pn=Infosys%20Onboarding&am=1850&cu=INR&tn=VerificationFee",
+      },
+      { skipNetwork: true, skipAi: true },
+    );
+
+    expect(qrRes.verdict).toBe("DANGER");
+    expect(qrRes.riskScore).toBeGreaterThanOrEqual(85);
+    expect(qrRes.upiAudit?.detected).toBe(true);
+    expect(qrRes.upiAudit?.source).toBe("qr_image");
+    expect(qrRes.upiAudit?.payeeVpa).toBe("infy.hrdesk@ybl");
+    expect(qrRes.upiAudit?.payeeName).toBe("Infosys Onboarding");
+    expect(qrRes.upiAudit?.amountInr).toBe("1850");
+    expect(qrRes.hooks.find((h) => h.id === "fee_trap")!.score).toBeGreaterThanOrEqual(90);
+
+    const textUriRes = await analyzeOffer(
+      {
+        text: "Pay via upi://pay?pa=hrdesk@okaxis&pn=HR&am=999 now to confirm seat",
+      },
+      { skipNetwork: true, skipAi: true },
+    );
+    expect(textUriRes.upiAudit?.detected).toBe(true);
+    expect(textUriRes.upiAudit?.source).toBe("text_uri");
+    expect(textUriRes.upiAudit?.payeeVpa).toBe("hrdesk@okaxis");
+  });
 });

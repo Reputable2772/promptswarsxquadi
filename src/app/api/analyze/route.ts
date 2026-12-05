@@ -9,13 +9,15 @@ const AnalyzeRequestSchema = z
     portalUrl: z.string().trim().max(2048).optional().default(""),
     imageBase64: z.string().max(8_000_000).optional(),
     imageMimeType: z.string().max(100).optional(),
+    decodedQrPayload: z.string().trim().max(2048).optional(),
   })
   .refine(
     (data) =>
       data.text.length >= 3 ||
       data.recruiterEmail.length >= 3 ||
       data.portalUrl.length >= 4 ||
-      Boolean(data.imageBase64?.trim()),
+      Boolean(data.imageBase64?.trim()) ||
+      Boolean(data.decodedQrPayload?.trim()),
     {
       message: "Provide offer text, a recruiter email, a portal URL, or a screenshot image.",
       path: ["text"],

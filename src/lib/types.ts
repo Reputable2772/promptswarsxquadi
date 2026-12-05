@@ -13,6 +13,19 @@ export interface AnalyzeRequest {
   portalUrl?: string;
   imageBase64?: string;
   imageMimeType?: string;
+  decodedQrPayload?: string;
+}
+
+export interface UpiAuditResult {
+  detected: boolean;
+  source: "qr_image" | "text_uri" | "vpa_mention" | null;
+  rawPayload: string | null;
+  payeeVpa: string | null;
+  payeeName: string | null;
+  amountInr: string | null;
+  transactionNote: string | null;
+  isPushPaymentTrap: boolean;
+  warning: string;
 }
 
 export interface PipelineStep {
@@ -96,6 +109,7 @@ export interface AnalyzeResponse {
   geminiSignals?: GeminiSignals | null;
   pipelineSteps: PipelineStep[];
   domainAudit: DomainAuditResult;
+  upiAudit?: UpiAuditResult | null;
   hooks: HookScore[];
   highlightedClauses: HighlightedClause[];
   visualFindings: string[];

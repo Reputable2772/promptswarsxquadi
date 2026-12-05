@@ -1,6 +1,7 @@
 import { runDomainForensics } from "./domainForensics";
 import { runGeminiFusion } from "./geminiAnalyzer";
 import { runManipulationAnalysis } from "./manipulationEngine";
+import { runUpiForensics } from "./upiForensics";
 import type {
   AnalyzeRequest,
   AnalyzeResponse,
@@ -266,6 +267,24 @@ export async function analyzeOffer(
     );
   }
 
+  const verdictSource = runUpiForensics(effectiveText, input.portalUrl, input.decodedQrPayload);
+  if (verdictSource.detected) {
+    hooks = hooks.map((h) =>
+      h.id === "fee_trap" && h.score < 94
+        ? {
+            ...h,
+            score: 94,
+            evidence: verdictSource.payeeVpa
+              ? `UPI Payee: ${verdictSource.payeeVpa}${verdictSource.amountInr ? ` (₹${verdictSource.amountInr})` : ""}`
+              : "UPI payment QR/URI detected",
+          }
+        : h,
+    );
+    const upiFlag = `UPI payment payload decoded (${verdictSource.source === "qr_image" ? "from QR image" : "from text/URL"}): Payee "${verdictSource.payeeVpa ?? "unknown"}"${verdictSource.amountInr ? ` requesting ₹${verdictSource.amountInr}` : ""}.`;
+    if (!redFlags.includes(upiFlag)) redFlags.unshift(upiFlag);
+    riskScore = Math.max(riskScore, 88);
+  }
+
   const verdict: VerdictLevel =
     riskScore >= 65 ? "DANGER" : riskScore >= 32 ? "CAUTION" : "SAFE";
 
@@ -305,6 +324,7 @@ export async function analyzeOffer(
         : null,
     pipelineSteps,
     domainAudit,
+    upiAudit: verdictSource.detected ? verdictSource : null,
     hooks,
     highlightedClauses,
     visualFindings,

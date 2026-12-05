@@ -32,7 +32,7 @@ export function AppHeader({ active }: AppHeaderProps) {
 
           <nav
             aria-label="Primary Navigation"
-            className="flex items-center gap-1 bg-light-surface-container-low p-1 rounded border border-light-outline-variant"
+            className="print:hidden flex items-center gap-1 bg-light-surface-container-low p-1 rounded border border-light-outline-variant"
           >
             <Link
               href="/"
@@ -58,7 +58,7 @@ export function AppHeader({ active }: AppHeaderProps) {
           </nav>
         </div>
 
-        <div className="flex items-center gap-gutter-sm">
+        <div className="print:hidden flex items-center gap-gutter-sm">
           <a
             href="https://cybercrime.gov.in"
             target="_blank"
