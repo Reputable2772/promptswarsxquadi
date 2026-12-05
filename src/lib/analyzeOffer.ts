@@ -1,7 +1,13 @@
 import { runDomainForensics } from "./domainForensics";
 import { runGeminiFusion } from "./geminiAnalyzer";
 import { runManipulationAnalysis } from "./manipulationEngine";
-import type { AnalyzeRequest, AnalyzeResponse, PipelineStep, VerdictLevel } from "./types";
+import type {
+  AnalyzeRequest,
+  AnalyzeResponse,
+  HighlightedClause,
+  PipelineStep,
+  VerdictLevel,
+} from "./types";
 
 function deriveVerdictHeadline(params: {
   verdict: VerdictLevel;
@@ -19,6 +25,39 @@ function deriveVerdictHeadline(params: {
     return "CAUTION · UNVERIFIED HIRING SIGNALS";
   }
   return "LOOKS LEGITIMATE · VERIFIED OFFICIAL SIGNALS";
+}
+
+function mergeHighlightedClauses(
+  baseText: string,
+  deterministicClauses: HighlightedClause[],
+  aiPhrases: Array<{
+    phrase: string;
+    hookId: HighlightedClause["hookId"];
+    label: string;
+    reason: string;
+  }>,
+): HighlightedClause[] {
+  const merged = [...deterministicClauses];
+  const lowerText = baseText.toLowerCase();
+
+  for (const item of aiPhrases) {
+    const idx = lowerText.indexOf(item.phrase.toLowerCase());
+    if (idx === -1) continue;
+    const start = idx;
+    const end = idx + item.phrase.length;
+    const overlaps = merged.some((existing) => start < existing.end && end > existing.start);
+    if (overlaps) continue;
+    merged.push({
+      start,
+      end,
+      phrase: baseText.slice(start, end),
+      hookId: item.hookId,
+      label: `${item.label} (AI)`,
+      reason: item.reason,
+    });
+  }
+
+  return merged.sort((a, b) => a.start - b.start);
 }
 
 export async function analyzeOffer(
@@ -64,7 +103,7 @@ export async function analyzeOffer(
     durationMs: Math.max(1, manipDuration),
   });
 
-  // Stage 4: Gemini Multimodal Fusion (with deterministic fallback)
+  // Stage 4: Gemini Multimodal & Semantic Double-Check (with deterministic fallback)
   const aiStart = Date.now();
   const gemini = options?.skipAi
     ? { usedGemini: false, modelUsed: null, data: null }
@@ -79,7 +118,7 @@ export async function analyzeOffer(
 
   pipelineSteps.push({
     step: "ai_multimodal",
-    label: gemini.modelUsed ? `Gemini Multimodal (${gemini.modelUsed})` : "Gemini Multimodal Fusion",
+    label: gemini.modelUsed ? `AI Double-Check (${gemini.modelUsed})` : "AI Double-Check",
     status: gemini.usedGemini ? "completed" : "fallback",
     durationMs: Math.max(1, aiDuration),
   });
@@ -109,26 +148,61 @@ export async function analyzeOffer(
   const redFlags = [...manipulation.redFlags];
   let trustSignals = [...manipulation.trustSignals];
   let hooks = manipulation.hooks.map((h) => ({ ...h }));
+  let highlightedClauses = [...manipulation.highlightedClauses];
 
   if (gemini.usedGemini && gemini.data) {
-    // Allow AI to elevate risk when it spots novel scam phrasing or visual forgeries,
-    // while preserving deterministic high-confidence scam floors.
-    const floor = manipulation.riskScore >= 70 ? Math.max(68, manipulation.riskScore - 10) : 0;
-    const candidateScore = Math.max(
-      manipulation.riskScore + gemini.data.contextualRiskDelta,
-      gemini.data.aiRiskScore >= 65 ? gemini.data.aiRiskScore : 0,
-      typeof gemini.data.imageRiskScore === "number" ? gemini.data.imageRiskScore : 0,
-    );
-    riskScore = Math.max(4, Math.min(99, Math.max(floor, candidateScore)));
+    const ai = gemini.data;
 
-    // Keep hook scores and Good Signs consistent with AI-detected fee traps
-    if (gemini.data.aiDetectedFeeTrap) {
+    // 1. Double-check Brand & Impersonation (catches brands outside static 31-company list)
+    if (!domainAudit.claimedBrand && ai.aiClaimedBrand) {
+      domainAudit = { ...domainAudit, claimedBrand: ai.aiClaimedBrand };
+    }
+    if (ai.aiBrandImpersonationDetected && !domainAudit.typosquatting.detected) {
+      domainAudit = {
+        ...domainAudit,
+        typosquatting: {
+          ...domainAudit.typosquatting,
+          detected: true,
+          reason:
+            ai.aiBrandImpersonationReason ??
+            `AI flagged sender/portal impersonating ${domainAudit.claimedBrand ?? "claimed employer"}.`,
+        },
+      };
+      if (ai.aiBrandImpersonationReason && !redFlags.includes(ai.aiBrandImpersonationReason)) {
+        redFlags.push(ai.aiBrandImpersonationReason);
+      }
+    }
+
+    // 2. Double-check all 5 manipulation hooks (max of deterministic & AI scores)
+    if (ai.aiHookScores) {
+      hooks = hooks.map((hook) => {
+        const aiScore = ai.aiHookScores?.[hook.id] ?? 0;
+        if (aiScore > hook.score) {
+          return {
+            ...hook,
+            score: aiScore,
+            evidence:
+              hook.score === 0 && aiScore >= 30
+                ? ai.aiFlaggedPhrases.find((p) => p.hookId === hook.id)?.phrase ??
+                  "Detected by AI semantic double-check"
+                : hook.evidence,
+          };
+        }
+        return hook;
+      });
+    }
+
+    // 3. Double-check fee trap specifically
+    if (ai.aiDetectedFeeTrap) {
       hooks = hooks.map((h) =>
         h.id === "fee_trap" && h.score < 85
           ? {
               ...h,
               score: 90,
-              evidence: gemini.data!.additionalRedFlags[0] ?? "Upfront hiring/onboarding fee detected by AI",
+              evidence:
+                ai.aiFlaggedPhrases.find((p) => p.hookId === "fee_trap")?.phrase ??
+                ai.additionalRedFlags[0] ??
+                "Upfront fee demand detected by AI",
             }
           : h,
       );
@@ -137,12 +211,33 @@ export async function analyzeOffer(
       );
     }
 
-    plainEnglishSummary = gemini.data.plainEnglishSummary;
-    visualFindings.push(...gemini.data.visualFindings);
-    for (const flag of gemini.data.additionalRedFlags) {
+    // 4. Merge any missed offending phrases into inline highlights
+    if (ai.aiFlaggedPhrases.length > 0 && effectiveText) {
+      highlightedClauses = mergeHighlightedClauses(
+        effectiveText,
+        highlightedClauses,
+        ai.aiFlaggedPhrases,
+      );
+    }
+
+    // 5. Fuse risk score while preserving deterministic high-risk floor
+    const floor = manipulation.riskScore >= 70 ? Math.max(68, manipulation.riskScore - 10) : 0;
+    const maxHookScore = Math.max(...hooks.map((h) => h.score));
+    const hookSuggestedFloor = maxHookScore >= 85 ? 72 : 0;
+    const candidateScore = Math.max(
+      manipulation.riskScore + ai.contextualRiskDelta,
+      ai.aiRiskScore >= 65 ? ai.aiRiskScore : 0,
+      typeof ai.imageRiskScore === "number" ? ai.imageRiskScore : 0,
+      hookSuggestedFloor,
+    );
+    riskScore = Math.max(4, Math.min(99, Math.max(floor, candidateScore)));
+
+    plainEnglishSummary = ai.plainEnglishSummary;
+    visualFindings.push(...ai.visualFindings);
+    for (const flag of ai.additionalRedFlags) {
       if (!redFlags.includes(flag)) redFlags.push(flag);
     }
-    for (const sig of gemini.data.additionalTrustSignals) {
+    for (const sig of ai.additionalTrustSignals) {
       if (!trustSignals.includes(sig)) trustSignals.push(sig);
     }
   } else if (input.imageBase64) {
@@ -157,7 +252,9 @@ export async function analyzeOffer(
   // Never emit reassuring absence claims on a confirmed high-risk scam
   if (verdict === "DANGER") {
     trustSignals = trustSignals.filter(
-      (s) => !s.toLowerCase().includes("no upfront deposit") && !s.toLowerCase().includes("no high-pressure"),
+      (s) =>
+        !s.toLowerCase().includes("no upfront deposit") &&
+        !s.toLowerCase().includes("no high-pressure"),
     );
   }
 
@@ -189,7 +286,7 @@ export async function analyzeOffer(
     pipelineSteps,
     domainAudit,
     hooks,
-    highlightedClauses: manipulation.highlightedClauses,
+    highlightedClauses,
     visualFindings,
     trustSignals,
     redFlags,

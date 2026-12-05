@@ -412,68 +412,74 @@ export function OfferWorkbench({
 
   return (
     <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-gutter-lg py-gutter-md flex flex-col gap-gutter-md">
-      {/* 1-Click Scenario Bar + Custom Check Launcher */}
-      <section aria-label="Test Scenarios and Custom Check" className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">
-            1-Click Test Scenarios — or start a blank custom check
-          </span>
-          <button
-            type="button"
-            onClick={startBlankCustomCheck}
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-label text-label-sm border transition-colors cursor-pointer ${
-              activePresetId === "custom"
-                ? "bg-light-primary text-light-on-primary border-light-primary"
-                : "bg-light-surface-container-lowest text-light-primary border-light-primary/40 hover:bg-light-surface-container-low"
-            }`}
-          >
-            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-              edit_square
-            </span>
-            <span>+ New Custom Check</span>
-          </button>
-        </div>
+      {/* 1-Click Scenario Bar + Custom Check Card */}
+      <section aria-label="Test Scenarios and Custom Check" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-gutter-sm">
+        {presets.map((preset) => {
+          const isActive = activePresetId === preset.id;
+          const isSafe = preset.expectedVerdict === "SAFE";
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => handleSelectPreset(preset)}
+              disabled={isLoading}
+              className={`text-left rounded-md px-3.5 py-2.5 flex flex-col gap-1 border transition-colors duration-150 ease-out cursor-pointer disabled:opacity-60 ${
+                isActive
+                  ? "bg-light-surface-container-low border-light-primary"
+                  : "bg-light-surface-container-lowest border-light-outline-variant hover:border-light-primary hover:bg-light-surface-container-low"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 w-full">
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full font-label text-label-sm uppercase ${
+                    isSafe
+                      ? "bg-safe-container text-on-safe-container"
+                      : "bg-light-error-container text-light-on-error-container"
+                  }`}
+                >
+                  {preset.tag}
+                </span>
+                {isActive && (
+                  <span className="font-label text-label-sm text-light-primary">Active</span>
+                )}
+              </div>
+              <span className="font-label text-label-lg text-light-on-surface">
+                {preset.shortTitle}
+              </span>
+              <span className="font-body text-body-sm text-light-on-surface-variant truncate w-full">
+                {preset.recruiterEmail}
+              </span>
+            </button>
+          );
+        })}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-sm">
-          {presets.map((preset) => {
-            const isActive = activePresetId === preset.id;
-            const isSafe = preset.expectedVerdict === "SAFE";
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => handleSelectPreset(preset)}
-                disabled={isLoading}
-                className={`text-left rounded-md px-3.5 py-2.5 flex flex-col gap-1 border transition-colors duration-150 ease-out cursor-pointer disabled:opacity-60 ${
-                  isActive
-                    ? "bg-light-surface-container-low border-light-primary"
-                    : "bg-light-surface-container-lowest border-light-outline-variant hover:border-light-primary hover:bg-light-surface-container-low"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 w-full">
-                  <span
-                    className={`inline-flex items-center px-2 py-0.5 rounded-full font-label text-label-sm uppercase ${
-                      isSafe
-                        ? "bg-safe-container text-on-safe-container"
-                        : "bg-light-error-container text-light-on-error-container"
-                    }`}
-                  >
-                    {preset.tag}
-                  </span>
-                  {isActive && (
-                    <span className="font-label text-label-sm text-light-primary">Active</span>
-                  )}
-                </div>
-                <span className="font-label text-label-lg text-light-on-surface">
-                  {preset.shortTitle}
-                </span>
-                <span className="font-body text-body-sm text-light-on-surface-variant truncate w-full">
-                  {preset.recruiterEmail}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <button
+          type="button"
+          onClick={startBlankCustomCheck}
+          className={`text-left rounded-md px-3.5 py-2.5 flex flex-col gap-1 border border-dashed transition-colors duration-150 ease-out cursor-pointer ${
+            activePresetId === "custom"
+              ? "bg-light-surface-container-low border-light-primary"
+              : "bg-light-surface-container-lowest border-light-primary/50 hover:border-light-primary hover:bg-light-surface-container-low"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 w-full">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-surface-container text-light-primary font-label text-label-sm uppercase">
+              <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                edit_square
+              </span>
+              CUSTOM INPUT
+            </span>
+            {activePresetId === "custom" && (
+              <span className="font-label text-label-sm text-light-primary">Active</span>
+            )}
+          </div>
+          <span className="font-label text-label-lg text-light-primary">
+            + New Custom Check
+          </span>
+          <span className="font-body text-body-sm text-light-on-surface-variant truncate w-full">
+            Paste email, link, text, or image
+          </span>
+        </button>
       </section>
 
       {/* Two-Column Forensic Workbench */}
