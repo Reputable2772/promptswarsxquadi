@@ -27,6 +27,10 @@ describe("OfferShield Forensic Engine", () => {
     expect(res.domainAudit.senderDomainMatchesBrand).toBe(false);
     expect(res.domainAudit.suspiciousTld).toBe(true);
     expect(res.domainAudit.typosquatting.detected).toBe(true);
+    expect(res.upiAudit?.detected).toBe(true);
+    expect(res.upiAudit?.source).toBe("text_uri");
+    expect(res.upiAudit?.payeeVpa).toBe("tcs.onboarddesk@ybl");
+    expect(res.upiAudit?.amountInr).toBe("2499");
     expect(res.hooks.find((h) => h.id === "fee_trap")!.score).toBeGreaterThanOrEqual(40);
     expect(res.highlightedClauses.length).toBeGreaterThanOrEqual(3);
   });
@@ -45,6 +49,9 @@ describe("OfferShield Forensic Engine", () => {
     expect(res.verdict).toBe("DANGER");
     expect(res.riskScore).toBeGreaterThanOrEqual(75);
     expect(res.domainAudit.isShortener).toBe(true);
+    expect(res.upiAudit?.detected).toBe(true);
+    expect(res.upiAudit?.source).toBe("vpa_mention");
+    expect(res.upiAudit?.payeeVpa).toBe("taskdesk.vip88@okicici");
     expect(res.hooks.find((h) => h.id === "task_greed")!.score).toBeGreaterThanOrEqual(60);
     expect(res.hooks.find((h) => h.id === "fee_trap")!.score).toBeGreaterThanOrEqual(40);
   });
@@ -56,6 +63,8 @@ describe("OfferShield Forensic Engine", () => {
         text: infyScam.text,
         recruiterEmail: infyScam.recruiterEmail,
         portalUrl: infyScam.portalUrl,
+        decodedQrPayload:
+          "upi://pay?pa=infy.hrdesk@ybl&pn=Infosys%20Onboarding&am=1850&cu=INR&tn=VerificationFee",
       },
       { skipNetwork: true, skipAi: true },
     );
@@ -63,6 +72,10 @@ describe("OfferShield Forensic Engine", () => {
     expect(res.verdict).toBe("DANGER");
     expect(res.domainAudit.hasApkDownload).toBe(true);
     expect(res.domainAudit.typosquatting.detected).toBe(true);
+    expect(res.upiAudit?.detected).toBe(true);
+    expect(res.upiAudit?.source).toBe("qr_image");
+    expect(res.upiAudit?.payeeVpa).toBe("infy.hrdesk@ybl");
+    expect(res.upiAudit?.amountInr).toBe("1850");
     expect(res.hooks.find((h) => h.id === "kyc_harvest")!.score).toBeGreaterThanOrEqual(30);
     expect(res.verdictHeadline).toContain("APK");
   });
@@ -82,6 +95,7 @@ describe("OfferShield Forensic Engine", () => {
     expect(res.riskScore).toBeLessThanOrEqual(15);
     expect(res.domainAudit.senderDomainMatchesBrand).toBe(true);
     expect(res.domainAudit.portalDomainMatchesBrand).toBe(true);
+    expect(res.upiAudit).toBeNull();
     expect(res.redFlags).toHaveLength(0);
     expect(res.trustSignals.length).toBeGreaterThanOrEqual(3);
     expect(res.hooks.find((h) => h.id === "fee_trap")!.score).toBe(0);
