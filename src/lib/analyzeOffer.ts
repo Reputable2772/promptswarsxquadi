@@ -132,6 +132,16 @@ export async function analyzeOffer(
     plainEnglishSummary,
     ...(effectiveText !== rawText ? { extractedText: effectiveText } : {}),
     engineMode: gemini.usedGemini ? "hybrid_gemini_and_dns" : "deterministic_fallback",
+    geminiSignals:
+      gemini.usedGemini && gemini.data
+        ? {
+            model: gemini.modelUsed ?? "gemini-3.5-flash-lite",
+            contextualRiskDelta: gemini.data.contextualRiskDelta,
+            redFlags: gemini.data.additionalRedFlags,
+            trustSignals: gemini.data.additionalTrustSignals,
+            visualFindings: gemini.data.visualFindings,
+          }
+        : null,
     pipelineSteps,
     domainAudit,
     hooks: manipulation.hooks,

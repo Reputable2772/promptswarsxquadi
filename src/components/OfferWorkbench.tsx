@@ -990,6 +990,92 @@ export function OfferWorkbench({
                   </div>
                 </div>
 
+                {/* Gemini AI Signals Card */}
+                {analysis.geminiSignals && (
+                  <div className="p-gutter-md rounded bg-light-surface-container-low border border-light-primary/30 flex flex-col gap-gutter-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="material-symbols-outlined text-[18px] text-light-primary"
+                          aria-hidden="true"
+                        >
+                          auto_awesome
+                        </span>
+                        <h3 className="font-title text-title-md text-light-on-surface">
+                          Gemini AI Signals
+                        </h3>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded-full bg-light-surface-container text-light-primary font-mono text-[11px]">
+                          {analysis.geminiSignals.model}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-light-surface-container-lowest border border-light-outline-variant font-mono text-[11px] tabular-nums text-light-on-surface">
+                          Risk Adj:{" "}
+                          {analysis.geminiSignals.contextualRiskDelta >= 0
+                            ? `+${analysis.geminiSignals.contextualRiskDelta}`
+                            : analysis.geminiSignals.contextualRiskDelta}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <p className="font-label text-label-sm uppercase text-light-error">
+                          AI Risk Observations
+                        </p>
+                        {analysis.geminiSignals.redFlags.length === 0 ? (
+                          <p className="font-body text-body-sm text-light-on-surface-variant">
+                            No extra AI risk flags beyond deterministic findings.
+                          </p>
+                        ) : (
+                          <ul className="space-y-1">
+                            {analysis.geminiSignals.redFlags.map((flag, idx) => (
+                              <li key={idx} className="flex items-start gap-1.5">
+                                <span
+                                  className="material-symbols-outlined text-[15px] text-light-error shrink-0 mt-0.5"
+                                  aria-hidden="true"
+                                >
+                                  psychology_alt
+                                </span>
+                                <span className="font-body text-body-sm text-light-on-surface">
+                                  {flag}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <p className="font-label text-label-sm uppercase text-safe">
+                          AI Trust Observations
+                        </p>
+                        {analysis.geminiSignals.trustSignals.length === 0 ? (
+                          <p className="font-body text-body-sm text-light-on-surface-variant">
+                            No AI trust signals observed.
+                          </p>
+                        ) : (
+                          <ul className="space-y-1">
+                            {analysis.geminiSignals.trustSignals.map((sig, idx) => (
+                              <li key={idx} className="flex items-start gap-1.5">
+                                <span
+                                  className="material-symbols-outlined text-[15px] text-safe shrink-0 mt-0.5"
+                                  aria-hidden="true"
+                                >
+                                  verified
+                                </span>
+                                <span className="font-body text-body-sm text-light-on-surface">
+                                  {sig}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div className="pt-gutter-md border-t border-light-outline-variant flex flex-col gap-gutter-sm">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-title text-title-md text-light-on-surface">
