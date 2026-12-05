@@ -1,7 +1,25 @@
 import { runDomainForensics } from "./domainForensics";
 import { runGeminiFusion } from "./geminiAnalyzer";
 import { runManipulationAnalysis } from "./manipulationEngine";
-import type { AnalyzeRequest, AnalyzeResponse, PipelineStep } from "./types";
+import type { AnalyzeRequest, AnalyzeResponse, PipelineStep, VerdictLevel } from "./types";
+
+function deriveVerdictHeadline(params: {
+  verdict: VerdictLevel;
+  taskGreedScore: number;
+  hasApkDownload: boolean;
+  hasImageRisk: boolean;
+}): string {
+  if (params.verdict === "DANGER") {
+    if (params.taskGreedScore >= 60) return "CRITICAL SCAM · PREPAID TASK / BAIT TRAP";
+    if (params.hasApkDownload) return "DANGER · MALWARE APK & IDENTITY THEFT";
+    if (params.hasImageRisk) return "DO NOT PAY · VISUAL SCAM SIGNALS DETECTED";
+    return "DO NOT PAY · HIGH-CONFIDENCE SCAM";
+  }
+  if (params.verdict === "CAUTION") {
+    return "CAUTION · UNVERIFIED HIRING SIGNALS";
+  }
+  return "LOOKS LEGITIMATE · VERIFIED OFFICIAL SIGNALS";
+}
 
 export async function analyzeOffer(
   input: AnalyzeRequest,
@@ -89,20 +107,36 @@ export async function analyzeOffer(
   let plainEnglishSummary = manipulation.plainEnglishSummary;
   const visualFindings: string[] = [];
   const redFlags = [...manipulation.redFlags];
-  const trustSignals = [...manipulation.trustSignals];
+  let trustSignals = [...manipulation.trustSignals];
+  let hooks = manipulation.hooks.map((h) => ({ ...h }));
 
   if (gemini.usedGemini && gemini.data) {
-    if (
-      typeof gemini.data.imageRiskScore === "number" &&
-      (rawText.length < 20 || gemini.data.imageRiskScore > riskScore)
-    ) {
-      riskScore = Math.max(riskScore, gemini.data.imageRiskScore);
-    } else {
-      riskScore = Math.max(
-        4,
-        Math.min(99, riskScore + gemini.data.contextualRiskDelta),
+    // Allow AI to elevate risk when it spots novel scam phrasing or visual forgeries,
+    // while preserving deterministic high-confidence scam floors.
+    const floor = manipulation.riskScore >= 70 ? Math.max(68, manipulation.riskScore - 10) : 0;
+    const candidateScore = Math.max(
+      manipulation.riskScore + gemini.data.contextualRiskDelta,
+      gemini.data.aiRiskScore >= 65 ? gemini.data.aiRiskScore : 0,
+      typeof gemini.data.imageRiskScore === "number" ? gemini.data.imageRiskScore : 0,
+    );
+    riskScore = Math.max(4, Math.min(99, Math.max(floor, candidateScore)));
+
+    // Keep hook scores and Good Signs consistent with AI-detected fee traps
+    if (gemini.data.aiDetectedFeeTrap) {
+      hooks = hooks.map((h) =>
+        h.id === "fee_trap" && h.score < 85
+          ? {
+              ...h,
+              score: 90,
+              evidence: gemini.data!.additionalRedFlags[0] ?? "Upfront hiring/onboarding fee detected by AI",
+            }
+          : h,
+      );
+      trustSignals = trustSignals.filter(
+        (s) => !s.toLowerCase().includes("no upfront deposit"),
       );
     }
+
     plainEnglishSummary = gemini.data.plainEnglishSummary;
     visualFindings.push(...gemini.data.visualFindings);
     for (const flag of gemini.data.additionalRedFlags) {
@@ -117,13 +151,23 @@ export async function analyzeOffer(
     );
   }
 
-  const verdict =
+  const verdict: VerdictLevel =
     riskScore >= 65 ? "DANGER" : riskScore >= 32 ? "CAUTION" : "SAFE";
 
-  const verdictHeadline =
-    verdict === "DANGER" && manipulation.verdict !== "DANGER"
-      ? "DO NOT PAY · VISUAL SCAM SIGNALS DETECTED"
-      : manipulation.verdictHeadline;
+  // Never emit reassuring absence claims on a confirmed high-risk scam
+  if (verdict === "DANGER") {
+    trustSignals = trustSignals.filter(
+      (s) => !s.toLowerCase().includes("no upfront deposit") && !s.toLowerCase().includes("no high-pressure"),
+    );
+  }
+
+  const taskGreedScore = hooks.find((h) => h.id === "task_greed")?.score ?? 0;
+  const verdictHeadline = deriveVerdictHeadline({
+    verdict,
+    taskGreedScore,
+    hasApkDownload: domainAudit.hasApkDownload,
+    hasImageRisk: visualFindings.length > 0 && manipulation.verdict !== "DANGER",
+  });
 
   return {
     riskScore,
@@ -144,7 +188,7 @@ export async function analyzeOffer(
         : null,
     pipelineSteps,
     domainAudit,
-    hooks: manipulation.hooks,
+    hooks,
     highlightedClauses: manipulation.highlightedClauses,
     visualFindings,
     trustSignals,

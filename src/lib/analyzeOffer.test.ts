@@ -119,4 +119,22 @@ describe("OfferShield Forensic Engine", () => {
     expect(res.domainAudit.suspiciousTld).toBe(true);
     expect(res.verdict).toBe("CAUTION");
   });
+
+  it("catches natural phrasing like 'pay 3,999 as hiring fee' with lookalike domain + Gmail as DANGER", async () => {
+    const res = await analyzeOffer(
+      {
+        text: "Hi, Welcome to Google. Please pay 3,999 as hiring fee. Regards, Google Hiring",
+        recruiterEmail: "google.test@gmail.com",
+        portalUrl: "https://g00gle.com/careers",
+      },
+      { skipNetwork: true, skipAi: true },
+    );
+
+    expect(res.verdict).toBe("DANGER");
+    expect(res.riskScore).toBeGreaterThanOrEqual(70);
+    expect(res.verdictHeadline).not.toContain("LEGITIMATE");
+    expect(res.hooks.find((h) => h.id === "fee_trap")!.score).toBeGreaterThanOrEqual(45);
+    expect(res.highlightedClauses.length).toBeGreaterThanOrEqual(1);
+    expect(res.trustSignals.some((s) => s.includes("No upfront deposit"))).toBe(false);
+  });
 });

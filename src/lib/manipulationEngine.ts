@@ -22,19 +22,19 @@ const RULES: RulePattern[] = [
   // 1. Fee / Deposit Trap
   {
     regex:
-      /(?:refundable\s+)?(?:security|laptop|equipment|training|registration|onboarding|processing|verification)\s+(?:deposit|fee|charge|charges)(?:\s+of\s+(?:₹|rs\.?|inr)\s?[\d,]+)?/gi,
+      /(?:refundable\s+)?(?:security|laptop|equipment|training|registration|onboarding|processing|verification|hiring|joining|interview|job|application|portal|document|background|caution)\s+(?:deposit|fee|fees|charge|charges)(?:\s+of\s+(?:₹|rs\.?|inr|\$)?\s?[\d,]+)?/gi,
     hookId: "fee_trap",
     label: "Fee / Deposit Trap",
-    weight: 42,
+    weight: 45,
     reason:
-      "Legitimate employers never charge candidates a security, laptop, training, or onboarding deposit.",
+      "Legitimate employers never charge candidates a hiring, security, laptop, training, or onboarding fee.",
   },
   {
     regex:
-      /(?:pay|deposit|transfer|send|recharge)\s+(?:a\s+)?(?:₹|rs\.?|inr)\s?[\d,]+(?:\s+(?:via|through|using)\s+upi)?/gi,
+      /(?:pay|deposit|transfer|send|remit|recharge|submit)\s+(?:a\s+|an\s+|just\s+|only\s+)?(?:(?:₹|rs\.?|inr|\$)\s*)?[\d,]{3,}(?:\s+(?:via|through|using)\s+upi|\s+(?:as|for|towards)\s+(?:[a-z]+\s+){0,3}(?:fee|fees|deposit|charge|charges|onboarding|verification|registration))?/gi,
     hookId: "fee_trap",
     label: "Upfront Payment Demand",
-    weight: 40,
+    weight: 45,
     reason: "Hiring outreach asking you to transfer money upfront is a classic financial trap.",
   },
   {
