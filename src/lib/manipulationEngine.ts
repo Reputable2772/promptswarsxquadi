@@ -31,7 +31,16 @@ const RULES: RulePattern[] = [
   },
   {
     regex:
-      /(?:pay|deposit|transfer|send|remit|recharge|submit)\s+(?:a\s+|an\s+|just\s+|only\s+)?(?:(?:₹|rs\.?|inr|\$)\s*)?[\d,]{3,}(?:\s+(?:via|through|using)\s+upi|\s+(?:as|for|towards)\s+(?:[a-z]+\s+){0,3}(?:fee|fees|deposit|charge|charges|onboarding|verification|registration))?/gi,
+      /(?:send(?:\s+us)?|pay|deposit|transfer|remit)\s+(?:a\s+|an\s+|just\s+|only\s+)?refundable\s+(?:deposit|fee|charge|amount)(?:\s+of\s+(?:only\s+)?(?:[^.,;\n]{1,35}))?/gi,
+    hookId: "fee_trap",
+    label: "Refundable Deposit Trap",
+    weight: 48,
+    reason:
+      "Asking you to send a 'refundable deposit' to claim a laptop, prize, or job is a classic advance-fee scam.",
+  },
+  {
+    regex:
+      /(?:pay|deposit|transfer|send|remit|recharge|submit)\s+(?:us\s+)?(?:a\s+|an\s+|just\s+|only\s+)?(?:(?:₹|rs\.?|inr|\$)\s*)?[\d,]{3,}(?:\s+(?:via|through|using)\s+upi|\s+(?:as|for|towards)\s+(?:[a-z]+\s+){0,3}(?:fee|fees|deposit|charge|charges|onboarding|verification|registration))?/gi,
     hookId: "fee_trap",
     label: "Upfront Payment Demand",
     weight: 45,
@@ -75,6 +84,13 @@ const RULES: RulePattern[] = [
     label: "Instant Bonus Bait",
     weight: 28,
     reason: "Small instant UPI payouts or urgent signing-bonus promises are used to manufacture trust quickly.",
+  },
+  {
+    regex: /\b(?:won|win|winner\s+of)\s+(?:the\s+|a\s+)?(?:lottery|lucky\s+draw|prize|jackpot)(?:\s+(?:at|from)\s+[a-z0-9._-]+)?/gi,
+    hookId: "task_greed",
+    label: "Lottery / Prize Bait",
+    weight: 45,
+    reason: "Fake lottery or prize notifications claiming you won a laptop or cash are advance-fee scams.",
   },
 
   // 3. Premature KYC / Identity Harvest
@@ -377,7 +393,13 @@ export function runManipulationAnalysis(
 
   // Boost when multiple distinct manipulation vectors combine
   const activeHooksCount = Object.values(hookState).filter((h) => h.score >= 25).length;
-  const comboBoost = activeHooksCount >= 3 ? 18 : activeHooksCount === 2 ? 10 : 0;
+  const comboBoost = activeHooksCount >= 3 ? 18 : activeHooksCount === 2 ? 12 : 0;
+  const fraudPairFloor =
+    hookState.fee_trap.score >= 40 && hookState.task_greed.score >= 40
+      ? 72
+      : hookState.fee_trap.score >= 85
+        ? 70
+        : 0;
   const trustDiscount =
     domainAudit.senderDomainMatchesBrand === true &&
     domainAudit.portalDomainMatchesBrand === true &&
@@ -387,6 +409,7 @@ export function runManipulationAnalysis(
 
   const riskScore = Math.max(
     4,
+    fraudPairFloor,
     Math.min(99, Math.round(rawScore + comboBoost - trustDiscount)),
   );
 

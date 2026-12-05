@@ -137,4 +137,20 @@ describe("OfferShield Forensic Engine", () => {
     expect(res.highlightedClauses.length).toBeGreaterThanOrEqual(1);
     expect(res.trustSignals.some((s) => s.includes("No upfront deposit"))).toBe(false);
   });
+
+  it("catches written-out lottery + refundable deposit scams cleanly", async () => {
+    const res = await analyzeOffer(
+      {
+        text: "Hello, You've won the lottery at google. We'll be shipping your laptop today. Kindly send us a refundable deposit of only three thousand rupees to receive your laptop at your home address.",
+        recruiterEmail: "",
+        portalUrl: "",
+      },
+      { skipNetwork: true, skipAi: true },
+    );
+
+    expect(res.verdict).toBe("DANGER");
+    expect(res.hooks.find((h) => h.id === "fee_trap")!.score).toBeGreaterThanOrEqual(45);
+    expect(res.hooks.find((h) => h.id === "task_greed")!.score).toBeGreaterThanOrEqual(40);
+    expect(res.highlightedClauses.length).toBeGreaterThanOrEqual(2);
+  });
 });

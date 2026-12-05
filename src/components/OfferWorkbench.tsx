@@ -416,6 +416,12 @@ export function OfferWorkbench({
   const verifiedClauses = (analysis?.highlightedClauses ?? []).filter(
     (c) => c.hookId === "verified_signal",
   );
+  const totalThreatFindings = analysis
+    ? Math.max(
+        threatClauses.length + analysis.visualFindings.length,
+        analysis.verdict !== "SAFE" ? analysis.redFlags.length : 0,
+      )
+    : 0;
 
   const startBlankCustomCheck = () => {
     setActivePresetId("custom");
@@ -949,16 +955,20 @@ export function OfferWorkbench({
 
               <span
                 className={`inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-sm tabular-nums shrink-0 whitespace-nowrap ${
-                  threatClauses.length === 0
+                  analysis.verdict === "SAFE" && threatClauses.length === 0
                     ? "bg-safe-container text-on-safe-container"
-                    : "bg-light-error-container text-light-on-error-container"
+                    : analysis.verdict === "CAUTION" && threatClauses.length === 0
+                      ? "bg-caution-container text-on-caution-container"
+                      : "bg-light-error-container text-light-on-error-container"
                 }`}
               >
                 {threatClauses.length > 0
                   ? `${threatClauses.length} ${threatClauses.length === 1 ? "Threat Flagged" : "Threats Flagged"}`
-                  : verifiedClauses.length > 0
-                    ? `${verifiedClauses.length} Verified ${verifiedClauses.length === 1 ? "Signal" : "Signals"}`
-                    : "0 Threats Flagged"}
+                  : analysis.verdict !== "SAFE"
+                    ? `${totalThreatFindings} ${totalThreatFindings === 1 ? "Risk Signal" : "Risk Signals"}`
+                    : verifiedClauses.length > 0
+                      ? `${verifiedClauses.length} Verified ${verifiedClauses.length === 1 ? "Signal" : "Signals"}`
+                      : "0 Threats Flagged"}
               </span>
             </div>
 
@@ -1012,9 +1022,11 @@ export function OfferWorkbench({
 
                 <div className="flex flex-col gap-gutter-sm">
                   <h3 className="font-title text-title-md text-light-on-surface">
-                    {threatClauses.length > 0
-                      ? "Suspicious Lines in Your Message"
-                      : "Verified Signals in Your Message"}
+                    {analysis.verdict === "SAFE" && threatClauses.length === 0
+                      ? "Verified Signals in Your Message"
+                      : threatClauses.length > 0
+                        ? "Suspicious Lines in Your Message"
+                        : "Submitted Message"}
                   </h3>
                   <div className="p-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface leading-relaxed whitespace-pre-wrap">
                     {renderHighlightedSegments(analyzedText, analysis.highlightedClauses)}
@@ -1022,7 +1034,9 @@ export function OfferWorkbench({
                   <div className="grid grid-cols-1 gap-2">
                     {analysis.highlightedClauses.length === 0 ? (
                       <p className="font-body text-body-sm text-light-on-surface-variant">
-                        No coercive or deceptive clauses were flagged in this message.
+                        {analysis.verdict === "SAFE"
+                          ? "No coercive or deceptive clauses were flagged in this message."
+                          : "Primary scam indicators were detected in the attached image, sender email, or domain audit."}
                       </p>
                     ) : (
                       analysis.highlightedClauses.map((clause, i) => {
